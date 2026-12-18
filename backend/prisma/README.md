@@ -1,276 +1,73 @@
-# NHEC Inventory — Prisma Schema Reference
+# Prisma — EIM IMS
 
-**Prisma 5.22 + PostgreSQL**
-Schema file: `backend/prisma/schema.prisma`
+Prisma 5 ORM managing a PostgreSQL database.
 
----
+## Commands (run from `backend/`)
 
-## Datasource
-
-```prisma
-datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")   // pooled URL (local or Neon pooler)
-  directUrl = env("DIRECT_URL")     // direct URL for migrations (Neon only — omit locally)
-}
+```bash
+npm run db:push        # sync schema.prisma → DB (no migration file)
+npm run db:migrate     # create named migration + apply
+npm run db:seed        # seed all data (idempotent — safe to re-run)
+npm run db:setup       # db:push + db:seed (first-time setup)
+npm run db:reset       # wipe all tables + re-seed
+npm run db:studio      # Prisma Studio at http://localhost:5555
+npm run build          # regenerate Prisma client after schema change
 ```
 
----
+For production (Neon), use:
+```bash
+npx prisma migrate deploy   # apply migration history
+```
 
-## Models
+## Schema Overview
 
-### User
-
-Table: `users`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | Int | PK, autoincrement |
-| username | String | UNIQUE |
-| password | String | bcrypt hash (cost 10) |
-| role | Role enum | default: USER |
-| createdAt | DateTime | auto |
-| updatedAt | DateTime | auto |
-
----
-
-### RawMaterial
-
-Table: `raw_materials`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | Int | PK, autoincrement |
-| name | String | UNIQUE |
-| category | String | e.g. Steel Plate, Structural Section |
-| description | String? | optional |
-| quantity | Float | default: 0 |
-| unit | String | default: pcs |
-| supplier | String? | optional |
-| location | String? | optional |
-| minStock | Float | default: 0, mapped: min_stock |
-| price | Float | default: 0, unit price |
-| lastUpdated | DateTime | updated on stock change |
-| createdAt | DateTime | auto |
-| updatedAt | DateTime | auto |
-
-Relations: `bomEntries BillOfMaterials[]`
-
-Derived field (computed in routes, not in DB):
-- `status` — `"active"` / `"low"` / `"out"` based on quantity vs minStock
-
----
-
-### FinishedProduct
-
-Table: `finished_products`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | Int | PK, autoincrement |
-| name | String | UNIQUE |
-| qty | Float | default: 0 |
-| unit | String | default: Box |
-| category | String | default: Finished Products |
-| location | String? | optional |
-| supplier | String? | optional |
-| minStock | Float | default: 0 |
-| price | Float | default: 0 |
-| status | FinishedProductStatus | default: ACTIVE |
-| createdAt | DateTime | auto |
-| updatedAt | DateTime | auto |
-
-Relations: `bomEntries BillOfMaterials[]`
-
----
-
-### BillOfMaterials
-
-Table: `bill_of_materials`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | Int | PK, autoincrement |
-| finishedProductId | Int | FK → finished_products (CASCADE) |
-| rawMaterialId | Int | FK → raw_materials (CASCADE) |
-| quantityRequired | Float | default: 1 — units of RM needed per 1 FP |
-| createdAt | DateTime | auto |
-| updatedAt | DateTime | auto |
-
-Unique constraint: `(finishedProductId, rawMaterialId)` — no duplicate entries per product.
-
----
-
-### InventoryTransaction
-
-Table: `inventory_transactions`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | Int | PK, autoincrement |
-| transactionType | TransactionType | INWARD / OUTWARD / MANUFACTURE |
-| itemType | ItemType | RAW_MATERIAL / FINISHED_PRODUCT |
-| itemId | Int | denormalized — ID of the item |
-| itemName | String | denormalized — name for display |
-| quantity | Float | positive = added, negative = deducted |
-| note | String? | optional description |
-| performedBy | String | username — denormalized |
-| createdAt | DateTime | auto |
-
-No FK relations — fully denormalized for immutable audit history.
-
----
-
-### Client
-
-Table: `clients`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | Int | PK, autoincrement |
-| clientName | String | individual/contact name |
-| companyName | String? | company name |
-| phone | String? | |
-| email | String? | UNIQUE |
-| address | String? | |
-| gstNo | String? | GST number |
-| status | ClientStatus | default: ACTIVE |
-| createdAt | DateTime | auto |
-| updatedAt | DateTime | auto |
-
----
-
-### IoTDevice
-
-Table: `iot_devices`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | Int | PK, autoincrement |
-| deviceId | String | UNIQUE — hardware ID |
-| name | String | display name |
-| type | String? | e.g. Sensor, Gateway |
-| location | String? | physical location |
-| status | IoTDeviceStatus | default: ONLINE |
-| lastPing | DateTime? | set on PATCH /ping |
-| metadata | Json? | arbitrary device data |
-| createdAt | DateTime | auto |
-| updatedAt | DateTime | auto |
-
----
-
-### ActivityLog
-
-Table: `activity_logs`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | Int | PK, autoincrement |
-| module | String | e.g. raw_material, finished_product |
-| label | String | item name or description |
-| action | String | created / updated / deleted |
-| username | String | default: system |
-| eventTime | DateTime | auto |
-
----
+| Table | Purpose |
+|-------|---------|
+| `users` | Auth — username, bcrypt password, role |
+| `raw_materials` | Input inventory — stock, price, supplier |
+| `finished_products` | Output inventory |
+| `bill_of_materials` | Component quantities per finished product |
+| `inventory_transactions` | Full audit log of all stock movements |
+| `clients` | Customer records |
+| `iot_devices` | Device registry + ping status |
+| `activity_logs` | User action audit trail |
 
 ## Enums
 
-```prisma
-enum Role                 { ADMIN EDITOR VIEWER USER }
-enum FinishedProductStatus { ACTIVE HOLD }
-enum TransactionType      { INWARD OUTWARD MANUFACTURE }
-enum ItemType             { RAW_MATERIAL FINISHED_PRODUCT }
-enum ClientStatus         { ACTIVE INACTIVE }
-enum IoTDeviceStatus      { ONLINE OFFLINE MAINTENANCE }
-```
+| Enum | Values |
+|------|--------|
+| `Role` | ADMIN, EDITOR, VIEWER, USER |
+| `FinishedProductStatus` | ACTIVE, HOLD |
+| `TransactionType` | INWARD, OUTWARD, MANUFACTURE |
+| `ItemType` | RAW_MATERIAL, FINISHED_PRODUCT |
+| `ClientStatus` | ACTIVE, INACTIVE |
+| `IoTDeviceStatus` | ONLINE, OFFLINE, MAINTENANCE |
 
----
+## Key Constraints
 
-## Prisma Commands
-
-```bash
-# From backend/ folder
-
-npx prisma generate              # regenerate Prisma client after schema change
-npx prisma db push               # sync schema to DB (no migration history)
-npx prisma migrate dev --name X  # create + apply named migration
-npx prisma migrate deploy        # apply pending migrations (production)
-npx prisma migrate reset --force # wipe all tables + re-seed
-npx prisma studio                # GUI browser at http://localhost:5555
-npx prisma validate              # validate schema.prisma
-```
-
----
+- `users.username` — UNIQUE
+- `raw_materials.name` — UNIQUE
+- `finished_products.name` — UNIQUE
+- `clients.email` — UNIQUE
+- `iot_devices.device_id` — UNIQUE
+- `bill_of_materials (fp_id, rm_id)` — UNIQUE pair
+- BOM entries cascade-delete when parent raw material or finished product is deleted
 
 ## Seed Data
 
-File: `backend/prisma/seed.js`
-Run: `npm run db:seed`
+`node prisma/seed.js` creates (all upserts, safe to re-run):
 
-All operations use `upsert` — **safe to re-run at any time**.
-Live stock quantities are never overwritten on re-seed.
+| Entity | Count |
+|--------|-------|
+| Users | 13 (ADMIN + EDITOR + VIEWER) |
+| Raw Materials | 28 EV components |
+| Finished Products | 8 |
+| BOM entries | varies |
+| Clients | 15 |
 
-### What gets seeded
+## Connection
 
-**8 Users**
-```
-sandeep  / Sandeep@2025  / ADMIN
-rohan    / Rohan@2025    / ADMIN
-akshay   / Akshay@2025   / ADMIN
-emp1     / Emp1@2025     / EDITOR
-emp2     / Emp2@2025     / EDITOR
-emp3     / Emp3@2025     / EDITOR
-emp4     / Emp4@2025     / EDITOR
-emp5     / Emp5@2025     / EDITOR
-```
+Local: `postgresql://s2r2_user:s2r2pass@localhost:5432/s2r2_inventory`  
+Production: Neon pooled URL in `DATABASE_URL`, direct URL in `DIRECT_URL`.
 
-**24 Raw Materials** — 6 core + 18 BOM-specific. Seeded as NHEC's heavy
-engineering materials: steel plates, structural sections, welding consumables,
-bearings, motors and related shop-floor inputs used across sugar and dairy
-machinery builds.
-
-**5 Finished Products** — NHEC machinery products rather than IoT components:
-```
-Sugar Silo         — sugar storage silo
-Conveyor           — material handling conveyor
-Milk Tank          — stainless steel milk storage tank
-Elevator           — bucket elevator for material handling
-Structural Frame   — fabricated structural frame
-```
-
-**5 Bill of Materials**
-```
-Sugar Silo         — 7 components
-Conveyor           — 7 components
-Milk Tank          — 4 components
-Elevator           — 5 components
-Structural Frame   — 3 components
-```
-
-**9 Clients** — Tata Motors, KBL, Eagle Burgmann, Sansera Engineering, and others.
-
----
-
-## Migration History
-
-Location: `backend/prisma/migrations/`
-
-| Migration | Description |
-|-----------|-------------|
-| `20260823000000_init` | Initial schema — all 8 tables, all enums, all constraints |
-
----
-
-## Adding a New Model (Checklist)
-
-1. Add model to `schema.prisma`
-2. Run `npm run db:migrate` (local) or `npx prisma db push` (quick)
-3. Run `npm run build` to regenerate Prisma client
-4. Create route file in `src/routes/`
-5. Mount route in `server.js`
-6. Add seed data to `prisma/seed.js` if needed
-
----
-
-*© Civitas Atlas Technologies Pvt. Ltd., Pune, India*
+See `DATABASE.md` at the repo root for full setup instructions.

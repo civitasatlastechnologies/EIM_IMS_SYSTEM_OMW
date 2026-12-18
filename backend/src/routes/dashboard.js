@@ -9,6 +9,8 @@ const router = express.Router();
 // GET /api/dashboard/stats
 router.get("/stats", requireAuth, async (req, res, next) => {
   try {
+    // Short cache: 15s public, 30s stale-while-revalidate
+    res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
     const prisma = req.prisma;
 
     const now           = new Date();

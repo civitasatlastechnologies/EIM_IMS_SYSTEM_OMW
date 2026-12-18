@@ -4,6 +4,7 @@
 "use strict";
 
 const express      = require("express");
+const compression  = require("compression");
 const cors         = require("cors");
 const helmet       = require("helmet");
 const morgan       = require("morgan");
@@ -44,6 +45,7 @@ if (!process.env.FRONTEND_URL) {
 // ── Middleware ────────────────────────────────────────────────
 const { apiLimiter, authLimiter, validateTrialExpiry, validateRequest, requestSizeLimit } = require("./src/middleware/security");
 
+app.use(compression());
 app.use(helmet());
 app.use(cors({
   origin: FRONTEND_URL,
