@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Favicon — NHEC logo on browser tab */}
+        {/* Favicon — EIM logo on browser tab */}
         <link rel="icon"            type="image/png" href="/favicon-circle.png" />
         <link rel="shortcut icon"   type="image/png" href="/favicon-circle.png" />
         <link rel="apple-touch-icon"                 href="/favicon-circle.png" />

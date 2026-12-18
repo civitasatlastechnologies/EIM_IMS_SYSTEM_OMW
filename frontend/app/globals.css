@@ -103,15 +103,18 @@
 
   /* ── Brand logo in header ─────────────────────────────────── */
   .brand-logo {
-    @apply shrink-0 overflow-hidden;
-    width: 5.5rem;
-    height: 2.2rem;
-    border-radius: 6px;
-    background: #0d9488 url("/eim-logo.png") center / contain no-repeat;
-    box-shadow: 0 0 0 1px rgba(20,184,166,0.5), 0 2px 6px rgba(0,0,0,0.3);
+    @apply shrink-0;
+    height: 2.4rem;
+    width: auto;
+    background: transparent url("/eim-logo.png") center / contain no-repeat;
+    aspect-ratio: auto;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    min-width: 5rem;
   }
   @media (min-width: 768px) {
-    .brand-logo { width: 6.5rem; height: 2.5rem; }
+    .brand-logo { height: 2.8rem; min-width: 6rem; }
   }
 
   /* ── Theme toggle ─────────────────────────────────────────── */

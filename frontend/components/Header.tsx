@@ -107,7 +107,13 @@ const Header = memo(function Header({
                 }`} />
               </div>
             </button>
-            <div className="brand-logo" role="img" aria-label="EIM Logo" />
+            {/* EIM Logo — natural ratio, sharp corners */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/eim-logo.png"
+              alt="EIM"
+              style={{ height: "2.4rem", width: "auto", borderRadius: 0, display: "block" }}
+            />
           </div>
 
           {/* ── Centre: title ────────────────────────────── */}

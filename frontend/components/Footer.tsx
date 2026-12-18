@@ -185,7 +185,7 @@ export default function Footer() {
 
               {/* Contact */}
               <a
-                href={`mailto:${BRAND_EMAIL}?subject=NHEC%20IMS%20Integrity%20Violation%20%E2%80%94%20Footer%20Tampered&body=Hello%2C%0A%0AThe%20application%20is%20showing%20the%20integrity%20lock%20screen.%20Please%20assist.%0A%0AThank%20you.`}
+                href={`mailto:${BRAND_EMAIL}?subject=EIM%20IMS%20Integrity%20Violation%20%E2%80%94%20Footer%20Tampered&body=Hello%2C%0A%0AThe%20EIM%20IMS%20application%20is%20showing%20the%20integrity%20lock%20screen.%20Please%20assist.%0A%0AThank%20you.`}
                 className="w-full flex items-center justify-center gap-2 py-2.5 px-6
                            rounded-xl font-semibold text-sm transition-all
                            border border-gray-200 dark:border-gray-700
@@ -224,8 +224,7 @@ export default function Footer() {
           <img
             src="/eim-logo.png"
             alt="EIM Logo"
-            className="object-contain"
-            style={{height:"2rem", width:"auto", maxWidth:"7rem", background:"#0d9488", borderRadius:"5px", padding:"2px 6px"}}
+            style={{ height: "2rem", width: "auto", borderRadius: 0, display: "block" }}
           />
           <div className="leading-tight">
             <p className="text-sm font-bold text-gray-800 dark:text-gray-100 tracking-tight">
