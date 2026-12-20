@@ -1,19 +1,32 @@
 ﻿"use client";
 // components/AppShell.tsx — Auth guard + layout wrapper + notification popup
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { isLoggedIn } from "@/lib/api";
 import { useInactivityTimeout } from "@/lib/useInactivityTimeout";
 import { fetchNotifications, StockNotification } from "@/lib/notifications";
 import Header  from "./Header";
 import Sidebar from "./Sidebar";
-import { AlertTriangle, X, Bell, ArrowRight, ExternalLink } from "lucide-react";
+import { X, Bell, ArrowRight, ExternalLink } from "lucide-react";
+import Footer from "./Footer";
 
 // ─────────────────────────────────────────────────────────────
-// Notification popup — bottom-right, shows CRITICAL/HIGH/MEDIUM
-// alerts with direct links to the relevant page + item search.
-// Re-shows on every fresh page navigation (not on soft re-renders).
+// Notification popup — bottom-right corner.
+//
+// LOGIC:
+//   • Shows ONCE per login session (or once per hard page refresh).
+//   • sessionStorage key "eim_notif_shown" gates it.
+//     - Set the first time the popup fires.
+//     - sessionStorage is cleared automatically when the browser
+//       tab closes OR when the user logs out (logout clears all storage).
+//   • Never re-fires on SPA tab/section navigation.
+//   • Auto-dismisses after 15 s. Coloured draining bar shows progress.
+//   • Each alert row links directly to its module page with the item
+//     name pre-filled as a search query.
 // ─────────────────────────────────────────────────────────────
+
+const SESSION_KEY     = "eim_notif_shown";
+const AUTO_DISMISS_MS = 15_000;
 
 const URGENCY_COLOR: Record<string, { dot: string; row: string; text: string }> = {
   CRITICAL: { dot: "bg-red-500",    row: "bg-red-50 dark:bg-red-900/10",    text: "text-red-500"    },
@@ -21,8 +34,6 @@ const URGENCY_COLOR: Record<string, { dot: string; row: string; text: string }> 
   MEDIUM:   { dot: "bg-amber-400",  row: "bg-amber-50 dark:bg-amber-900/10",  text: "text-amber-500"  },
 };
 
-// Build a direct link for an alert — links to its module page with
-// the item name pre-filled as the search query so it appears highlighted.
 function alertLink(alert: StockNotification): string {
   const q = encodeURIComponent(alert.name);
   if (alert.type === "raw_material") return `/raw-materials?search=${q}`;
@@ -34,19 +45,13 @@ function alertPageLabel(alert: StockNotification): string {
   return "View";
 }
 
-const AUTO_DISMISS_MS = 15_000; // 15 seconds
-
+// ── NotificationPopup component ───────────────────────────────
 function NotificationPopup() {
-  const pathname                      = usePathname();
-  const [alerts,    setAlerts]        = useState<StockNotification[]>([]);
-  const [visible,   setVisible]       = useState(false);
-  const [countdown, setCountdown]     = useState(AUTO_DISMISS_MS / 1000);
-  const timerRef                      = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const intervalRef                   = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // Key: show popup fresh on every new page navigation.
-  // We track the last pathname that triggered the popup so it re-fires on route change.
-  const shownForPath = useRef<string>("");
+  const [alerts,    setAlerts]    = useState<StockNotification[]>([]);
+  const [visible,   setVisible]   = useState(false);
+  const [countdown, setCountdown] = useState(AUTO_DISMISS_MS / 1000);
+  const timerRef                  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const intervalRef               = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const dismiss = useCallback(() => {
     setVisible(false);
@@ -55,30 +60,26 @@ function NotificationPopup() {
   }, []);
 
   useEffect(() => {
-    // Don't re-show on the notifications page itself
-    if (pathname === "/notifications") return;
-    // Don't re-show for the same pathname twice in this component lifetime
-    if (shownForPath.current === pathname) return;
+    // Guard: already shown this login session — never show again until logout/refresh
+    if (sessionStorage.getItem(SESSION_KEY)) return;
 
     fetchNotifications().then(data => {
-      // Show CRITICAL + HIGH + MEDIUM (all actionable)
       const actionable = data.filter(a =>
         a.urgency === "CRITICAL" || a.urgency === "HIGH" || a.urgency === "MEDIUM"
       );
       if (actionable.length === 0) return;
 
-      shownForPath.current = pathname ?? "";
+      // Mark as shown for the rest of this session
+      sessionStorage.setItem(SESSION_KEY, "1");
+
       setAlerts(actionable);
       setCountdown(AUTO_DISMISS_MS / 1000);
       setVisible(true);
 
-      // Countdown ticker
+      // Countdown ticker — drives the draining bar width only
       intervalRef.current = setInterval(() => {
         setCountdown(c => {
-          if (c <= 1) {
-            if (intervalRef.current) clearInterval(intervalRef.current);
-            return 0;
-          }
+          if (c <= 1) { clearInterval(intervalRef.current!); return 0; }
           return c - 1;
         });
       }, 1000);
@@ -94,23 +95,24 @@ function NotificationPopup() {
       if (timerRef.current)    clearTimeout(timerRef.current);
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  // pathname changes trigger a fresh show
+  // Empty deps — run once on mount only. SPA navigation never re-mounts AppShell
+  // so this effect never re-runs on tab/section switches.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  }, []);
 
   if (!visible || alerts.length === 0) return null;
 
   const hasCritical = alerts.some(a => a.urgency === "CRITICAL");
   const hasHigh     = alerts.some(a => a.urgency === "HIGH");
   const headerColor = hasCritical ? "bg-red-600" : hasHigh ? "bg-orange-500" : "bg-amber-500";
+  const barColor    = hasCritical ? "#ef4444"    : hasHigh  ? "#f97316"       : "#f59e0b";
   const headerLabel = hasCritical ? "⛔ Critical Stock Alert"
                     : hasHigh     ? "⚠️ High Stock Alert"
                     :               "🔔 Stock Alert";
 
-  // Show top 5, sorted CRITICAL first
-  const sorted  = [...alerts].sort((a, b) => {
-    const order: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
-    return (order[a.urgency] ?? 3) - (order[b.urgency] ?? 3);
+  const sorted   = [...alerts].sort((a, b) => {
+    const o: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
+    return (o[a.urgency] ?? 3) - (o[b.urgency] ?? 3);
   });
   const visible5 = sorted.slice(0, 5);
   const extra    = alerts.length - visible5.length;
@@ -125,74 +127,53 @@ function NotificationPopup() {
       role="alert"
       aria-live="assertive"
     >
-      {/* ── Header strip ──────────────────────────────────── */}
+      {/* Header strip */}
       <div className={`flex items-center justify-between px-4 py-2.5 ${headerColor} text-white`}>
         <div className="flex items-center gap-2">
           <Bell size={14} />
-          <span className="text-xs font-bold uppercase tracking-wide">
-            {headerLabel}
-          </span>
+          <span className="text-xs font-bold uppercase tracking-wide">{headerLabel}</span>
           <span className="text-[10px] bg-white/20 rounded-full px-1.5 py-0.5 font-bold">
             {alerts.length}
           </span>
         </div>
-        <button
-          onClick={dismiss}
-          className="p-1 rounded hover:bg-white/20 transition"
-          aria-label="Dismiss"
-        >
+        <button onClick={dismiss} className="p-1 rounded hover:bg-white/20 transition" aria-label="Dismiss">
           <X size={13} />
         </button>
       </div>
 
-      {/* ── Alert list ────────────────────────────────────── */}
+      {/* Alert list */}
       <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-56 overflow-y-auto">
         {visible5.map(alert => {
-          const cfg  = URGENCY_COLOR[alert.urgency] ?? URGENCY_COLOR.MEDIUM;
-          const link = alertLink(alert);
-          const page = alertPageLabel(alert);
+          const cfg = URGENCY_COLOR[alert.urgency] ?? URGENCY_COLOR.MEDIUM;
           return (
             <div key={alert.id} className={`flex items-start gap-3 px-4 py-2.5 ${cfg.row}`}>
-              {/* urgency dot */}
               <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${cfg.dot}`} />
-
-              {/* content */}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-gray-800 dark:text-white leading-tight truncate">
                   {alert.name}
                 </p>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                   {alert.category}
-                  {alert.supplier && (
-                    <span className="text-gray-400"> · {alert.supplier}</span>
-                  )}
+                  {alert.supplier && <span className="text-gray-400"> · {alert.supplier}</span>}
                 </p>
                 <p className="text-xs mt-0.5">
-                  <span className={`font-bold ${cfg.text}`}>
-                    {alert.current} {alert.unit}
-                  </span>
+                  <span className={`font-bold ${cfg.text}`}>{alert.current} {alert.unit}</span>
                   <span className="text-gray-400"> / min </span>
-                  <span className="font-semibold text-gray-600 dark:text-gray-300">
-                    {alert.min} {alert.unit}
-                  </span>
+                  <span className="font-semibold text-gray-600 dark:text-gray-300">{alert.min} {alert.unit}</span>
                 </p>
               </div>
-
-              {/* direct link to page + search */}
               <a
-                href={link}
+                href={alertLink(alert)}
                 onClick={dismiss}
-                title={`Go to ${page}`}
+                title={`Go to ${alertPageLabel(alert)}`}
                 className="shrink-0 mt-1 flex items-center gap-0.5 text-[11px] font-bold
                            text-blue-600 dark:text-blue-400 hover:underline"
               >
-                {page}
-                <ExternalLink size={10} />
+                {alertPageLabel(alert)} <ExternalLink size={10} />
               </a>
             </div>
           );
         })}
-
         {extra > 0 && (
           <div className="px-4 py-2 text-center">
             <a
@@ -206,23 +187,22 @@ function NotificationPopup() {
         )}
       </div>
 
-      {/* ── Footer ────────────────────────────────────────── */}
+      {/* Footer — coloured draining bar + "View all" link */}
       <div className="flex items-center justify-between px-4 py-2
                       border-t border-gray-100 dark:border-gray-800
                       bg-gray-50 dark:bg-gray-800/60">
-        {/* countdown bar — coloured strip only, no label */}
+        {/* coloured draining bar only — no text/numbers */}
         <div className="flex-1 mr-3">
           <div className="h-1 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
             <div
               className="h-1 rounded-full transition-all duration-1000"
               style={{
                 width: `${(countdown / (AUTO_DISMISS_MS / 1000)) * 100}%`,
-                backgroundColor: hasCritical ? "#ef4444" : hasHigh ? "#f97316" : "#f59e0b",
+                backgroundColor: barColor,
               }}
             />
           </div>
         </div>
-
         <a
           href="/notifications"
           onClick={dismiss}
@@ -243,7 +223,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mounted,          setMounted]          = useState(false);
 
-  // Auth guard
   useEffect(() => {
     if (!isLoggedIn()) {
       router.replace("/login");
@@ -252,7 +231,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setMounted(true);
   }, [router]);
 
-  // 5-minute inactivity logout
   useInactivityTimeout();
 
   useEffect(() => {
@@ -265,36 +243,31 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     localStorage.setItem("s2r2-sidebar-collapsed", next ? "1" : "0");
   }, [sidebarCollapsed]);
 
-  const handleMenuToggle  = useCallback(() => setSidebarOpen(v => !v), []);
+  const handleMenuToggle   = useCallback(() => setSidebarOpen(v => !v), []);
   const handleSidebarClose = useCallback(() => setSidebarOpen(false), []);
 
   if (!mounted) return null;
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-gray-950">
-
       <Header
         sidebarOpen={sidebarOpen}
         sidebarCollapsed={sidebarCollapsed}
         onMenuToggle={handleMenuToggle}
         onSidebarCollapse={handleCollapse}
       />
-
       <div className="flex flex-1 pt-20">
-        <Sidebar
-          open={sidebarOpen}
-          collapsed={false}
-          onClose={handleSidebarClose}
-        />
+        <Sidebar open={sidebarOpen} collapsed={false} onClose={handleSidebarClose} />
         <main className={`flex-1 p-5 md:p-7 overflow-x-hidden transition-all duration-300 ${
           sidebarOpen ? "md:ml-[15rem]" : "md:ml-[4.5rem]"
         }`}>
           {children}
         </main>
       </div>
-
-      {/* Bottom-right notification popup */}
+      {/* Bottom-right notification popup — once per login session */}
       <NotificationPopup />
+      {/* Site footer — shown on every page */}
+      <Footer />
     </div>
   );
 }
