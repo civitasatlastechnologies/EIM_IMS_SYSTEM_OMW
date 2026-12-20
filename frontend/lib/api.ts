@@ -76,6 +76,8 @@ export function logout() {
   localStorage.removeItem("s2r2_token");
   localStorage.removeItem("s2r2_username");
   localStorage.removeItem("s2r2_role");
+  // Clear notification session flag so popup shows again on next login
+  sessionStorage.removeItem("eim_notif_shown");
 }
 
 export function isLoggedIn(): boolean {
