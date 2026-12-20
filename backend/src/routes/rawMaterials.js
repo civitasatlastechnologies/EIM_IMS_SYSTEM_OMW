@@ -28,8 +28,10 @@ function fmtTs(d) {
          `${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
 }
 
-function buildPdf(PDFDocument, items, generatedBy) {
+function buildPdf(PDFDocument, items, generatedBy, res) {
   const doc    = new PDFDocument({ size: "A4", layout: "landscape", bufferPages: true, margins: { top: 40, bottom: 72, left: 40, right: 40 } });
+  // ── STEP 1: pipe to response immediately ─────────────────────
+  doc.pipe(res);
   const cols   = [
     { label: "ID",          key: "id",          w: 25  },
     { label: "Name",        key: "name",         w: 90  },
@@ -82,7 +84,7 @@ function buildPdf(PDFDocument, items, generatedBy) {
     doc.y = rowY + ROW_H;
   });
 
-  // ── Branding footer on every page ─────────────────────────
+  // ── STEP 4: flush, paint footer on every page, end ──────────
   doc.flushPages();
   const _range = doc.bufferedPageRange();
   const _tp    = _range.count;
@@ -102,7 +104,8 @@ function buildPdf(PDFDocument, items, generatedBy) {
     doc.fontSize(7.5).font("Helvetica-Bold").fillColor("#6b7280")
        .text("Page " + (_i - _range.start + 1) + " of " + _tp, _L, _sY + 8, { align: "right", width: _PW, lineBreak: false });
   }
-    return doc;
+  // ── STEP 5: end the stream ───────────────────────────────────
+  doc.end();
 }
 
 // GET /api/raw-materials?search=&category=&status=
@@ -172,10 +175,10 @@ router.get("/export/pdf", requireAuth, async (req, res, next) => {
     const withStatus = items.map(i => ({ ...i, status: deriveStatus(i) }));
 
     res.setHeader("Content-Type",        "application/pdf");
-    const rmDate = new Date().toISOString().slice(0,10); res.setHeader("Content-Disposition", `attachment; filename="EIM-Raw-Materials-${rmDate}.pdf"`);
-    const doc = buildPdf(PDFDocument, withStatus, req.user.username);
-    doc.pipe(res);
-    doc.end();
+    const rmDate = new Date().toISOString().slice(0,10);
+    res.setHeader("Content-Disposition", `attachment; filename="EIM-Raw-Materials-${rmDate}.pdf"`);
+    // buildPdf handles pipe + footer + end internally
+    buildPdf(PDFDocument, withStatus, req.user.username, res);
   } catch (err) { next(err); }
 });
 
