@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 // components/AppShell.tsx — Auth guard + layout wrapper + notification popup
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
@@ -210,9 +210,9 @@ function NotificationPopup() {
       <div className="flex items-center justify-between px-4 py-2
                       border-t border-gray-100 dark:border-gray-800
                       bg-gray-50 dark:bg-gray-800/60">
-        {/* countdown bar */}
-        <div className="flex items-center gap-2 flex-1 mr-3">
-          <div className="flex-1 h-1 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+        {/* countdown bar — coloured strip only, no label */}
+        <div className="flex-1 mr-3">
+          <div className="h-1 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
             <div
               className="h-1 rounded-full transition-all duration-1000"
               style={{
@@ -221,9 +221,6 @@ function NotificationPopup() {
               }}
             />
           </div>
-          <span className="text-[10px] text-gray-400 shrink-0 w-5 text-right">
-            {countdown}s
-          </span>
         </div>
 
         <a
