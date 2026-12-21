@@ -277,8 +277,13 @@ export default function DashboardPage() {
                       className="flex items-center justify-between p-3 rounded-xl
                                  bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/30">
                       <div>
-                        <p className="text-sm font-semibold text-gray-800 dark:text-white">{item.name}</p>
-                        <p className="text-xs text-gray-500 mt-0.5 capitalize">
+                        <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                          <span className="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600">
+                            {item.customId ?? `#${item.id}`}
+                          </span>
+                          <p className="text-sm font-semibold text-gray-800 dark:text-white">{item.name}</p>
+                        </div>
+                        <p className="text-xs text-gray-500 capitalize">
                           {item.module.replace(/_/g, " ")} · Min: {item.min_stock} {item.unit}
                         </p>
                       </div>
@@ -378,7 +383,12 @@ export default function DashboardPage() {
                         </span>
                         <div className="flex-1 min-w-0">
                           <div className="flex justify-between items-center">
-                            <span className="text-sm font-medium text-gray-800 dark:text-white truncate">{item.name}</span>
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span className="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 shrink-0">
+                                {item.customId ?? `#${item.id}`}
+                              </span>
+                              <span className="text-sm font-medium text-gray-800 dark:text-white truncate">{item.name}</span>
+                            </div>
                             <span className="text-sm font-bold text-emerald-600 ml-2 shrink-0">₹{item.total_value.toLocaleString("en-IN")}</span>
                           </div>
                           <div className="flex justify-between text-xs text-gray-400 mt-0.5">
@@ -406,7 +416,12 @@ export default function DashboardPage() {
                         </span>
                         <div className="flex-1 min-w-0">
                           <div className="flex justify-between items-center">
-                            <span className="text-sm font-medium text-gray-800 dark:text-white truncate">{item.name}</span>
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span className="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800 shrink-0">
+                                {item.customId ?? `#${item.id}`}
+                              </span>
+                              <span className="text-sm font-medium text-gray-800 dark:text-white truncate">{item.name}</span>
+                            </div>
                             <span className="text-sm font-bold text-emerald-600 ml-2 shrink-0">₹{item.total_value.toLocaleString("en-IN")}</span>
                           </div>
                           <div className="flex justify-between text-xs text-gray-400 mt-0.5">

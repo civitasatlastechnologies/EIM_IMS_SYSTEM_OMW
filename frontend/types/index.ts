@@ -2,6 +2,7 @@
 
 export interface RawMaterial {
   id:          number;
+  customId:    string | null;   // human-readable ID e.g. RM-ELEC-0001
   name:        string;
   category:    string;
   description: string;
@@ -19,6 +20,7 @@ export interface RawMaterial {
 
 export interface FinishedProduct {
   id:          number;
+  customId:    string | null;   // human-readable ID e.g. FP-BATT-0001
   name:        string;
   qty:         number;
   unit:        string;
@@ -130,7 +132,7 @@ export interface DashboardStats {
   clients:     { total_clients: number; new_this_month: number };
   iot_devices: { total: number; online: number; offline: number; maintenance: number };
   low_stock_alerts: {
-    id: number; name: string; quantity: number;
+    id: number; customId: string | null; name: string; quantity: number;
     unit: string; min_stock: number; module: string;
   }[];
   recent_activity: {
@@ -150,11 +152,11 @@ export interface DashboardStats {
     finished_product_total_value: number;
     potential_revenue:           number;  // sum of (fp.qty * fp.price)
     top_raw_materials: {
-      id: number; name: string; quantity: number;
+      id: number; customId: string | null; name: string; quantity: number;
       price: number; total_value: number; unit: string;
     }[];
     top_finished_products: {
-      id: number; name: string; qty: number;
+      id: number; customId: string | null; name: string; qty: number;
       price: number; total_value: number; unit: string;
     }[];
   };
@@ -210,6 +212,7 @@ export interface ActivityResponse {
 
 export interface ReorderAlert {
   id:          number;
+  customId:    string | null;
   name:        string;
   category:    string;
   current_qty: number;
@@ -232,7 +235,8 @@ export interface ManufactureMaterial {
 }
 
 export interface ManufactureReadiness {
-  product_id:       number;
+  product_id:        number;
+  product_customId:  string | null;
   product_name:     string;
   current_stock:    number;
   min_stock:        number;
@@ -246,6 +250,7 @@ export interface ManufactureReadiness {
 
 export interface ReplenishmentItem {
   id:             number;
+  customId:       string | null;
   name:           string;
   category:       string;
   urgency:        "CRITICAL" | "HIGH" | "MEDIUM";
@@ -260,6 +265,7 @@ export interface ReplenishmentItem {
 
 export interface VelocityItem {
   id:             number;
+  customId:       string | null;
   name:           string;
   unit:           string;
   current_qty:    number;

@@ -467,7 +467,12 @@ export default function IntelligencePage() {
                         <div key={a.id} className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs ${URGENCY_STYLE[a.urgency]}`}>
                           <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${URGENCY_DOT[a.urgency]}`}/>
                           <div className="flex-1 min-w-0">
-                            <p className="font-semibold truncate">{a.name}</p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-black/10 dark:bg-white/10 text-current border border-current opacity-80">
+                                {a.customId ?? `#${a.id}`}
+                              </span>
+                              <p className="font-semibold truncate">{a.name}</p>
+                            </div>
                             <p className="opacity-70">{a.category}</p>
                           </div>
                           <div className="text-right shrink-0">
@@ -567,7 +572,14 @@ export default function IntelligencePage() {
                         <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
                           {data.replenishment_plan.map((item: ReplenishmentItem, i) => (
                             <tr key={item.id} className={i % 2 === 0 ? "" : "bg-amber-50/30 dark:bg-amber-900/5"}>
-                              <td className="px-3 py-2 font-medium text-gray-800 dark:text-white">{item.name}</td>
+                              <td className="px-3 py-2">
+                                <div className="flex flex-col gap-0.5">
+                                  <span className="text-[10px] font-bold font-mono text-amber-600 dark:text-amber-400">
+                                    {item.customId ?? `#${item.id}`}
+                                  </span>
+                                  <span className="font-medium text-gray-800 dark:text-white">{item.name}</span>
+                                </div>
+                              </td>
                               <td className="px-3 py-2 text-center text-purple-600 dark:text-purple-400 font-bold">
                                 {item.suggested_qty} {item.unit}
                               </td>

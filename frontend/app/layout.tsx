@@ -1,7 +1,6 @@
 // app/layout.tsx
 import type { Metadata } from "next";
 import "./globals.css";
-import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
   title:       "EIM IMS — Energy in Motion",
@@ -33,13 +32,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100
                        min-h-screen antialiased flex flex-col">
-        {/* All page content sits here */}
+        {/* All page content sits here — Footer is rendered inside AppShell for auth pages */}
         <div className="flex-1">
           {children}
         </div>
-
-        {/* ── Global footer — shows on every page including /login ── */}
-        <Footer />
       </body>
     </html>
   );

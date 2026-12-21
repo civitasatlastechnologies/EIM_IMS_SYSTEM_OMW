@@ -1,4 +1,4 @@
-﻿// src/routes/intelligence.js
+// src/routes/intelligence.js
 // ─────────────────────────────────────────────────────────────
 // Civi AI — Decision Support Intelligence Engine
 // Powered by Civitas Atlas Technologies Pvt. Ltd.
@@ -52,7 +52,8 @@ async function computeIntelligence(prisma) {
       else if (ratio <= 1)      urgency = "HIGH";
       else if (ratio <= 1.5)    urgency = "MEDIUM";
       return {
-        id: item.id, name: item.name, category: item.category,
+        id: item.id, customId: item.customId ?? null,
+        name: item.name, category: item.category,
         current_qty: item.quantity, min_stock: item.minStock,
         unit: item.unit, unit_price: item.price,
         urgency, ratio: Math.round(ratio * 100) / 100,
@@ -88,7 +89,8 @@ async function computeIntelligence(prisma) {
       if (maxProducible === Infinity) maxProducible = 0;
       const feasible = materials.every(m => m.sufficient);
       return {
-        product_id: product.id, product_name: product.name,
+        product_id: product.id, product_customId: product.customId ?? null,
+        product_name: product.name,
         current_stock: product.qty, min_stock: product.minStock, unit: product.unit,
         feasible, max_producible: maxProducible, material_count: bom.length, materials,
         action_suggested:
@@ -107,7 +109,8 @@ async function computeIntelligence(prisma) {
   const replenishment_plan = reorder_alerts.map(a => {
     const suggested_qty = Math.max(Math.round(a.min_stock * 2 - a.current_qty), a.min_stock);
     return {
-      id: a.id, name: a.name, category: a.category, urgency: a.urgency,
+      id: a.id, customId: a.customId ?? null,
+      name: a.name, category: a.category, urgency: a.urgency,
       current_qty: a.current_qty, min_stock: a.min_stock,
       suggested_qty, unit: a.unit, unit_price: a.unit_price,
       estimated_cost: suggested_qty * a.unit_price, supplier: a.supplier,
@@ -129,7 +132,8 @@ async function computeIntelligence(prisma) {
       const daily_avg      = Math.round((consumed / 30) * 100) / 100;
       const days_remaining = daily_avg > 0 ? Math.round(item.quantity / daily_avg) : null;
       return {
-        id: item.id, name: item.name, unit: item.unit,
+        id: item.id, customId: item.customId ?? null,
+        name: item.name, unit: item.unit,
         current_qty: item.quantity, consumed_30d: consumed, daily_avg, days_remaining,
         risk: days_remaining !== null && days_remaining <= 7  ? "HIGH"
             : days_remaining !== null && days_remaining <= 14 ? "MEDIUM"
@@ -162,39 +166,79 @@ async function generateAINarrative(intel) {
     return { available: false, narrative: null };
   }
 
-  const prompt = `You are Civi AI, an inventory decision support assistant for National Heavy Engineering Cooperative Limited, Talegaon Dabhade, Pune — a heavy engineering and industrial machinery manufacturer. Analyze the following inventory intelligence data and generate a concise, actionable executive summary.
+  const prompt = `You are Civi AI, the AI-powered inventory intelligence engine for Energy in Motion Limited (EIM).
 
-INVENTORY INTELLIGENCE DATA:
-- Total raw materials: ${intel.rawMaterials.length}
-- Critical reorder alerts: ${intel.summary.critical_reorder}
-- High reorder alerts: ${intel.summary.high_reorder}
-- Medium reorder alerts: ${intel.summary.medium_reorder}
-- Products ready to manufacture: ${intel.summary.products_ready_to_manufacture}
-- Products needing material restock: ${intel.summary.products_need_restock}
-- Replenishment items: ${intel.summary.replenishment_items}
-- Estimated replenishment cost: ₹${intel.summary.replenishment_est_cost.toLocaleString("en-IN")}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ABOUT EIM — Energy in Motion Limited
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+EIM is India's leading integrated heavy electric mobility ecosystem company. Its "Maitryi" business model integrates electric heavy commercial vehicles, automated battery swapping, fast-charging infrastructure, and green energy into one platform that maximises fleet uptime for logistics operators.
 
-TOP CRITICAL/HIGH ALERTS:
-${intel.reorder_alerts.slice(0, 5).map(a => `- ${a.name} (${a.urgency}): ${a.current_qty} ${a.unit} remaining, min ${a.min_stock} ${a.unit}`).join("\n")}
+CORPORATE:
+- Associate of Ravindra Energy Limited (REL, NSE/BSE listed; REL holds 49.54% stake)
+- Merger with REL underway to form a combined e-mobility + renewable energy listed platform
+- Manufacturing complex: Village Ambi, Talegaon, Pune — inaugurated 14 Oct 2026 by Maharashtra CM Devendra Fadnavis
+- Initial capacity: 5,000 vehicles per shift per year (₹500 Cr invested in Phase 1; ₹1,000 Cr total Maharashtra plan)
+- Offices: Mumbai (Dadar), Pune (Baner), Noida, JNPA (Nhava Sheva)
 
-MANUFACTURE READINESS:
-${intel.manufacture_readiness.slice(0, 5).map(p => `- ${p.product_name}: ${p.feasible ? "READY" : "NOT READY"} — can produce ${p.max_producible} units`).join("\n")}
+PRODUCTS MANUFACTURED AT EIM:
+• Electric Vehicles: Ashwa 55T electric tractor-trailer (Aug 2025), 40T electric HCV truck, dumpers, tractor-trailers
+• Battery Systems: 400 kWh Li-ion pack (HCV), 200 kWh (tractor), 48V module assemblies — LFP chemistry via CATL
+• Power Electronics: 150 kW PMSM motors, IGBT motor controllers, DC-DC converters, 22 kW OBCs, VCUs
+• BMS: 48V 400A (active balancing), 72V 600A (heavy-duty)
+• Infrastructure: Automated battery swap stations, 150 kW DC fast-charging stations, CCS2 connectors
 
-REPLENISHMENT TOP ITEMS:
-${intel.replenishment_plan.slice(0, 5).map(r => `- ${r.name}: order ${r.suggested_qty} ${r.unit} @ ₹${r.estimated_cost.toLocaleString("en-IN")} (supplier: ${r.supplier || "unspecified"})`).join("\n")}
+OPERATIONAL MILESTONES & PARTNERSHIPS:
+• 150+ EIM trucks at JNPA (Jawaharlal Nehru Port) — largest e-HCV port fleet in India
+• 8 heavy-duty battery swap stations operational; 32 under construction; 160 planned across India by 2029
+• Target: 40 HCV swap-and-charge stations by March 2027
+• CATL LOA (Jul 2026): 0.5 GWh LFP cells + battery pack kits for India's heavy truck platform
+• HPCL agreement (Jul 2026): swap-and-charge hubs at HPCL retail outlets along major freight corridors
+• Rewari station on NH-48 Delhi–Mumbai corridor inaugurated Sep 2026
+• MoU: 500 e-HCVs with Sorigin Green Mobility Pvt. Ltd. (Nov 2026, 2-year rollout)
+• MoU: 500 e-HCVs with OWS + Radiance Green Mobility — 50 trucks on Mumbai-Pune corridor from Oct 2026
+• Ashwa 55T at Foton Global Partners Conference — won "Pioneer in New Energy Promotion Award" (2026)
+• MODINOMICS 3.0 'Jury Choice for Climate Action' Award, SAEINDIA recognition
 
-VELOCITY RISK:
-${intel.velocity.slice(0, 5).map(v => `- ${v.name}: ${v.days_remaining !== null ? v.days_remaining + " days remaining" : "stable"} (${v.risk} risk)`).join("\n")}
+ACTIVE FLEET CLIENTS (EIM's deployed truck customers):
+JNPA, BEST Mumbai, NTPC, Mahindra Logistics, JSW Logistics, Tata Motors Fleet, Delhivery, TCI Supply Chain, MSRTC, CONCOR, Adani Logistics, Ravindra Energy Ltd, Sorigin Green Mobility, OWS India, Radiance Green Mobility
 
-Generate a structured response with these exact sections:
-1. **Executive Summary** (2-3 sentences — overall inventory health)
-2. **Immediate Actions Required** (bullet points — what needs to be done TODAY)
-3. **Manufacture Recommendations** (which products to manufacture and how many)
-4. **Replenishment Priority** (ordered list of items to reorder with business rationale)
-5. **Risk Assessment** (velocity-based risks over next 30 days)
-6. **Strategic Recommendation** (1 paragraph — longer-term inventory strategy)
+INVENTORY BUSINESS CONTEXT:
+Every raw material and finished product in this system directly supports vehicle manufacture and station deployment. Stock shortfalls cause delivery delays to fleet clients and slow station commissioning — both have direct revenue and contractual consequences. The March 2027 station target and ongoing 500-truck deployments create fixed demand timelines that inventory planning must track against.
 
-Keep the tone professional, direct, and actionable. Use ₹ for currency. Mention EIM (Energy in Motion Limited) where appropriate.`;
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LIVE INVENTORY SNAPSHOT — ${intel.now.toLocaleString("en-IN")}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Raw materials tracked : ${intel.rawMaterials.length}
+Critical reorder alerts: ${intel.summary.critical_reorder}
+High reorder alerts    : ${intel.summary.high_reorder}
+Medium reorder alerts  : ${intel.summary.medium_reorder}
+Products ready to build: ${intel.summary.products_ready_to_manufacture}
+Products needing restock: ${intel.summary.products_need_restock}
+Replenishment items    : ${intel.summary.replenishment_items}
+Est. replenishment cost: ₹${intel.summary.replenishment_est_cost.toLocaleString("en-IN")}
+
+TOP CRITICAL / HIGH STOCK ALERTS:
+${intel.reorder_alerts.slice(0, 6).map(a => `  • [${a.customId ?? `RM-#${a.id}`}] ${a.name} (${a.urgency}): have ${a.current_qty} ${a.unit}, need min ${a.min_stock} ${a.unit} — Supplier: ${a.supplier || "unspecified"}`).join("\n")}
+
+MANUFACTURE READINESS (top products):
+${intel.manufacture_readiness.slice(0, 5).map(p => `  • [${p.product_customId ?? `FP-#${p.product_id}`}] ${p.product_name}: ${p.feasible ? "✓ READY" : "✗ NOT READY"} — max producible: ${p.max_producible} unit(s)`).join("\n")}
+
+REPLENISHMENT PRIORITY:
+${intel.replenishment_plan.slice(0, 6).map(r => `  • [${r.customId ?? `RM-#${r.id}`}] ${r.name}: order ${r.suggested_qty} ${r.unit} @ ₹${r.estimated_cost.toLocaleString("en-IN")} from ${r.supplier || "unspecified"}`).join("\n")}
+
+VELOCITY RISK (30-day consumption rate):
+${intel.velocity.slice(0, 5).map(v => `  • [${v.customId ?? `RM-#${v.id}`}] ${v.name}: ${v.days_remaining !== null ? v.days_remaining + " days remaining" : "stable"} (${v.risk} risk)`).join("\n")}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Generate a structured executive report with these exact sections:
+1. **Executive Summary** (2–3 sentences — overall inventory health linked to EIM's fleet commitments and March 2027 station target)
+2. **Immediate Actions Required** (bullet points — what must be done TODAY to avoid production or delivery stoppage)
+3. **Manufacture Recommendations** (which vehicles / battery packs / stations to build now, how many, and why — reference fleet client timelines)
+4. **Replenishment Priority** (ordered list: custom ID, item name, supplier, quantity, estimated cost ₹, business impact of delay)
+5. **30-Day Risk Assessment** (velocity-based stock-out risks — flag items critical for swap-station commissioning or truck deliveries)
+6. **Strategic Recommendation** (1 paragraph — inventory strategy aligned with CATL/HPCL partnerships, the 40-station March 2027 target, and 500-truck MoU deployments)
+
+Tone: senior operations director level — precise, data-driven, action-oriented. Use ₹ and Indian formatting (lakhs/crores). Reference EIM's real clients, partnerships, and infrastructure targets where the inventory data supports it.`;
 
   try {
     const completion = await groq.chat.completions.create({
@@ -225,7 +269,7 @@ router.post("/chat", requireAuth, async (req, res, next) => {
     const groq = getGroq();
     if (!groq) return res.status(503).json({ error: "Civi AI is unavailable — GROQ_API_KEY not configured" });
 
-    // ── Fetch ALL live data from NHEC database ────────────────
+    // ── Fetch ALL live data from EIM database ────────────────
     const intel = await computeIntelligence(req.prisma);
 
     // Additional data beyond what computeIntelligence returns
@@ -247,11 +291,11 @@ router.post("/chat", requireAuth, async (req, res, next) => {
 
     // ── Build comprehensive system prompt ─────────────────────
     const allRawMaterials = intel.rawMaterials.map(r =>
-      `  • [ID:${r.id}] ${r.name} | ${r.category} | Qty: ${r.quantity} ${r.unit} | Min: ${r.minStock} | Price: ₹${r.price}/unit | Supplier: ${r.supplier || "—"} | Location: ${r.location || "—"}`
+      `  • [${r.customId ?? `RM-#${r.id}`}] ${r.name} | ${r.category} | Qty: ${r.quantity} ${r.unit} | Min: ${r.minStock} | Price: ₹${r.price}/unit | Supplier: ${r.supplier || "—"} | Location: ${r.location || "—"}`
     ).join("\n");
 
     const allProducts = intel.finishedProducts.map(p =>
-      `  • [ID:${p.id}] ${p.name} | ${p.category} | Stock: ${p.qty} ${p.unit} | Min: ${p.minStock} | Price: ₹${p.price.toLocaleString("en-IN")} | Status: ${p.status}`
+      `  • [${p.customId ?? `FP-#${p.id}`}] ${p.name} | ${p.category} | Stock: ${p.qty} ${p.unit} | Min: ${p.minStock} | Price: ₹${p.price.toLocaleString("en-IN")} | Status: ${p.status}`
     ).join("\n");
 
     const allBOM = intel.manufacture_readiness.map(p =>
@@ -272,16 +316,37 @@ router.post("/chat", requireAuth, async (req, res, next) => {
     const systemPrompt = `You are Civi AI, the dedicated AI inventory assistant for Energy in Motion Limited (EIM), Talegaon, Pune, Maharashtra — India's leading integrated heavy electric mobility ecosystem company. You are built and powered by Civitas Atlas Technologies Pvt. Ltd., Pune.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-ABOUT EIM
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-- Full name: Energy in Motion Limited
-- Short name: EIM
-- Type: Associate company of Ravindra Energy Limited (listed)
-- Location: Village Ambi, Talegaon, Pune, Maharashtra, India
-- Business: Integrated heavy electric mobility ecosystem — manufactures electric heavy commercial vehicles (trucks, tractor-trailers, dumpers), lithium-ion battery packs, operates battery swapping stations and charging infrastructure
-- Key operations: 150+ electric trucks at JNPA (Jawaharlal Nehru Port), Mumbai-Pune corridor deployment, 500 e-HCV deal with Sorigin Green Mobility
-- Products: Electric HCVs, Li-ion battery packs, BMS, motor controllers, charging units, battery swapping stations
-- Inaugurated: October 2026, Talegaon EV Complex
+ABOUT EIM — Energy in Motion Limited
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+EIM is India's leading integrated heavy electric mobility ecosystem company built on the "Maitryi" model — combining electric HCVs, automated battery swapping, fast charging, and green energy into a platform that maximises fleet uptime for logistics operators.
+
+CORPORATE:
+- Associate of Ravindra Energy Limited (REL, listed NSE/BSE; REL holds 49.54% stake). Merger with REL underway.
+- Manufacturing complex: Village Ambi, Talegaon, Pune — inaugurated 14 Oct 2026 by Maharashtra CM Devendra Fadnavis
+- Investment: Rs.500 Cr (Phase 1); Rs.1,000 Cr total Maharashtra plan. Capacity: 5,000 vehicles/shift/year.
+- Offices: Dadar Mumbai, Baner Pune, Noida, JNPA Nhava Sheva. Website: energyinmotion.in
+
+PRODUCTS MANUFACTURED:
+- Vehicles: Ashwa 55T electric tractor-trailer (Aug 2025), 40T electric HCV truck, dumpers
+- Battery Packs: 400 kWh (HCV), 200 kWh (tractor), 48V module assemblies — LFP chemistry via CATL
+- Power Electronics: 150 kW PMSM motors, IGBT controllers, DC-DC converters, 22 kW OBCs, VCUs
+- BMS: 48V 400A active balancing, 72V 600A heavy-duty
+- Infrastructure: Automated battery swap stations, 150 kW DC fast-charging stations, CCS2 connectors
+
+KEY PARTNERSHIPS & MILESTONES:
+- CATL LOA (Jul 2026): 0.5 GWh LFP cells + battery pack kits for India heavy truck platform
+- HPCL agreement (Jul 2026): swap-and-charge hubs at HPCL retail outlets along major freight corridors (18-24 months)
+- 150+ EIM trucks at JNPA Navi Mumbai — largest e-HCV port fleet in India
+- 8 heavy-duty swap stations operational; 32 under construction; target 40 by March 2027; 160 planned by 2029
+- Rewari station on NH-48 Delhi-Mumbai corridor inaugurated Sep 2026
+- MoU: 500 e-HCVs with Sorigin Green Mobility Pvt. Ltd. (Nov 2026, 2-year rollout)
+- MoU: 500 e-HCVs with OWS + Radiance Green Mobility — 50 trucks on Mumbai-Pune from Oct 2026
+- Awards: MODINOMICS 3.0 Climate Action (2026), Foton Pioneer in New Energy Promotion (2026), SAEINDIA
+
+FLEET CLIENTS: JNPA, BEST Mumbai, NTPC, Mahindra Logistics, JSW Logistics, Tata Motors Fleet, Delhivery, TCI Supply Chain, MSRTC, CONCOR, Adani Logistics, Ravindra Energy Ltd, Sorigin Green Mobility, OWS India, Radiance Green Mobility
+
+INVENTORY BUSINESS CONTEXT:
+Every item in this inventory directly enables vehicle manufacture or station deployment. Shortfalls delay truck deliveries to fleet clients or slow station commissioning — both carry contractual and revenue consequences. The March 2027 station target and ongoing 500-truck MoU deployments create fixed demand timelines this inventory system must track against.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 LIVE INVENTORY — ALL RAW MATERIALS (${intel.rawMaterials.length} items as of ${intel.now.toLocaleString("en-IN")})
@@ -327,14 +392,14 @@ ${users.map(u => `  • ${u.username} (${u.role})`).join("\n")}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 INSTRUCTIONS
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-- You are Civi AI — NHEC's inventory assistant. You WORK FOR NHEC, not any IoT or tech company.
-- You have FULL ACCESS to all live NHEC inventory data shown above. Use it to answer precisely.
+- You are Civi AI — EIM's inventory assistant. You work for EIM (Energy in Motion Limited) — India's leading heavy electric mobility company.
+- You have FULL ACCESS to all live EIM inventory data shown above. Use it to answer precisely.
 - For specific stock queries: give exact quantity, unit, location and supplier from the data above.
 - For manufacture questions: check BOM readiness and give exact shortfalls.
 - For client questions: use the clients list above.
 - For transaction history: use the recent transactions above.
 - Always use ₹ for Indian Rupee. Format large numbers in Indian style (lakhs/crores).
-- If data is not in the context above, say "Please check with the NHEC store manager for this specific data."
+- If data is not in the context above, say "Please check with the EIM store manager or plant team for this specific data."
 - Keep answers concise and actionable. End with a clear recommendation.
 - Current date/time: ${intel.now.toLocaleString("en-IN")}`;
 
@@ -387,226 +452,216 @@ router.get("/export/pdf", requireAuth, async (req, res, next) => {
     try { PDFDocument = require("pdfkit"); }
     catch { return res.status(501).json({ error: "pdfkit not installed" }); }
 
+    const { C, T, fmtTs: fmt, drawCoverBanner, sectionTitle, kvRow, drawTable, stampFooters } =
+      require("../utils/pdfStyles");
+
     const intel = await computeIntelligence(req.prisma);
     const ai    = await generateAINarrative(intel);
 
-    // Build filename: EIM-Report-YYYY-MM-DD-Civi-AI.pdf
-    const dateStamp = intel.now.toISOString().slice(0, 10); // YYYY-MM-DD
+    const dateStamp = intel.now.toISOString().slice(0, 10);
     const pdfName   = `EIM-Report-${dateStamp}-Civi-AI.pdf`;
     res.setHeader("Content-Type",        "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="${pdfName}"`);
 
-    const doc = new PDFDocument({ size: "A4", bufferPages: true, margins: { top: 45, bottom: 80, left: 45, right: 45 } });
+    const doc = new PDFDocument({
+      size: "A4", bufferPages: true,
+      margins: { top: 50, bottom: 60, left: 50, right: 50 },
+    });
     doc.pipe(res);
 
-    const PAGE_W    = doc.page.width  - 90;  // usable width
-    const L         = doc.page.margins.left;
-    const BLUE      = "#2563eb";
-    const RED       = "#dc2626";
-    const AMBER     = "#d97706";
-    const GREEN     = "#059669";
-    const GRAY_DARK = "#111827";
-    const GRAY_MID  = "#6b7280";
+    const L  = doc.page.margins.left;
+    const PW = doc.page.width - doc.page.margins.left - doc.page.margins.right;
 
-    function sectionTitle(text, color = BLUE) {
-      if (doc.y > doc.page.height - doc.page.margins.bottom - 20) doc.addPage();
-      doc.moveDown(0.8);
-      doc.rect(L, doc.y, PAGE_W, 1).fill(color);
-      doc.moveDown(0.2);
-      doc.fontSize(13).font("Helvetica-Bold").fillColor(color).text(text, L);
-      doc.moveDown(0.4);
-      doc.font("Helvetica").fillColor(GRAY_DARK);
-    }
+    // ── Cover banner ──────────────────────────────────────────
+    drawCoverBanner(
+      doc,
+      "Civi AI — Decision Intelligence Report",
+      `Energy in Motion Limited (EIM)   ·   Generated: ${intel.now.toLocaleString("en-IN")}   ·   By: ${req.user.username}`,
+      C.BRAND_DARK,
+    );
 
-    function row(label, value, color = GRAY_DARK) {
-      if (doc.y > doc.page.height - doc.page.margins.bottom - 20) doc.addPage();
-      const rowY = doc.y;
-      doc.fontSize(8.5).font("Helvetica").fillColor(GRAY_MID).text(label, L, rowY, { width: 180, continued: false });
-      doc.fontSize(8.5).font("Helvetica-Bold").fillColor(color).text(String(value), L + 185, rowY, { width: PAGE_W - 185 });
-      doc.moveDown(0.35);
-    }
-
-    // ── Cover header ──────────────────────────────────────────
-    doc.rect(L - 45, 0, doc.page.width, 90).fill("#1e40af");
-    doc.fontSize(20).font("Helvetica-Bold").fillColor("#ffffff")
-       .text("Civi AI — Decision Intelligence Report", L, 28, { width: PAGE_W });
-    doc.fontSize(9).font("Helvetica").fillColor("#bfdbfe")
-       .text(`Energy in Motion Limited (EIM)  ·  Generated ${intel.now.toLocaleString("en-IN")}  ·  By: ${req.user.username}`, L, 58, { width: PAGE_W });
-
-    doc.y = 105;
-
-    // ── 1. Executive Summary (AI Narrative) ───────────────────
-    sectionTitle("1. AI Executive Summary", BLUE);
+    // ── 1. AI Executive Summary ───────────────────────────────
+    sectionTitle(doc, "1. AI Executive Summary", C.BRAND_MID);
     if (ai.available && ai.narrative) {
-      // Render markdown-ish bold lines
       const lines = ai.narrative.split("\n");
       for (const line of lines) {
         if (doc.y > doc.page.height - doc.page.margins.bottom - 20) doc.addPage();
         const trimmed = line.trim();
-        if (!trimmed) { doc.moveDown(0.3); continue; }
+        if (!trimmed) { doc.moveDown(0.4); continue; }
         if (trimmed.startsWith("**") && trimmed.endsWith("**")) {
-          doc.fontSize(10).font("Helvetica-Bold").fillColor(BLUE).text(trimmed.replace(/\*\*/g, ""), L);
+          doc.fontSize(12).font("Helvetica-Bold").fillColor(C.BRAND_MID)
+             .text(trimmed.replace(/\*\*/g, ""), L, doc.y, { width: PW });
         } else if (trimmed.startsWith("**")) {
-          const clean = trimmed.replace(/\*\*/g, "");
-          doc.fontSize(9).font("Helvetica-Bold").fillColor(GRAY_DARK).text(clean, L, doc.y, { width: PAGE_W });
+          doc.fontSize(11).font("Helvetica-Bold").fillColor(C.GRAY_900)
+             .text(trimmed.replace(/\*\*/g, ""), L, doc.y, { width: PW });
         } else {
-          doc.fontSize(8.5).font("Helvetica").fillColor(GRAY_DARK).text(trimmed, L, doc.y, { width: PAGE_W });
+          doc.fontSize(10).font("Helvetica").fillColor(C.GRAY_900)
+             .text(trimmed, L, doc.y, { width: PW });
         }
-        doc.moveDown(0.2);
+        doc.moveDown(0.3);
       }
       if (ai.model) {
-        doc.moveDown(0.3);
-        doc.fontSize(7.5).font("Helvetica").fillColor(GRAY_MID)
-           .text(`AI Model: ${ai.model} · Tokens used: ${ai.tokens_used}`, L);
+        doc.moveDown(0.4);
+        doc.fontSize(T.CAPTION).font("Helvetica").fillColor(C.GRAY_400)
+           .text(`AI Model: ${ai.model}   ·   Tokens used: ${ai.tokens_used}`, L);
       }
     } else {
-      doc.fontSize(8.5).font("Helvetica").fillColor(GRAY_MID)
+      doc.fontSize(10).font("Helvetica").fillColor(C.GRAY_600)
          .text("AI narrative unavailable (Groq API key not configured or rate limited).", L);
     }
 
-    // ── 2. Summary KPIs ───────────────────────────────────────
-    sectionTitle("2. Inventory Health KPIs", BLUE);
-    row("Critical reorder alerts",        intel.summary.critical_reorder,        intel.summary.critical_reorder > 0 ? RED : GREEN);
-    row("High reorder alerts",            intel.summary.high_reorder,            intel.summary.high_reorder > 0 ? AMBER : GREEN);
-    row("Medium reorder alerts",          intel.summary.medium_reorder,          GRAY_DARK);
-    row("Products ready to manufacture",  intel.summary.products_ready_to_manufacture, GREEN);
-    row("Products needing restock",       intel.summary.products_need_restock,   intel.summary.products_need_restock > 0 ? RED : GREEN);
-    row("Replenishment items",            intel.summary.replenishment_items,     intel.summary.replenishment_items > 0 ? AMBER : GREEN);
-    row("Est. replenishment cost",        `₹${intel.summary.replenishment_est_cost.toLocaleString("en-IN")}`, BLUE);
+    // ── 2. Inventory Health KPIs ──────────────────────────────
+    sectionTitle(doc, "2. Inventory Health KPIs", C.BRAND_MID);
+    kvRow(doc, "Critical reorder alerts",        intel.summary.critical_reorder,        intel.summary.critical_reorder > 0 ? C.RED : C.GREEN);
+    kvRow(doc, "High reorder alerts",            intel.summary.high_reorder,            intel.summary.high_reorder > 0 ? C.AMBER : C.GREEN);
+    kvRow(doc, "Medium reorder alerts",          intel.summary.medium_reorder,          C.GRAY_900);
+    kvRow(doc, "Products ready to manufacture",  intel.summary.products_ready_to_manufacture, C.GREEN);
+    kvRow(doc, "Products needing restock",       intel.summary.products_need_restock,   intel.summary.products_need_restock > 0 ? C.RED : C.GREEN);
+    kvRow(doc, "Replenishment items",            intel.summary.replenishment_items,     intel.summary.replenishment_items > 0 ? C.AMBER : C.GREEN);
+    kvRow(doc, "Est. replenishment cost",        `₹${intel.summary.replenishment_est_cost.toLocaleString("en-IN")}`, C.BRAND_MID);
 
     // ── 3. Reorder Alerts ─────────────────────────────────────
-    sectionTitle("3. Reorder Alerts", RED);
+    sectionTitle(doc, "3. Reorder Alerts", C.RED);
     if (intel.reorder_alerts.length === 0) {
-      doc.fontSize(8.5).font("Helvetica").fillColor(GREEN).text("✓ All raw materials are above minimum thresholds.", L);
+      doc.fontSize(10).font("Helvetica").fillColor(C.GREEN)
+         .text("✓ All raw materials are above minimum thresholds.", L);
+      doc.moveDown(0.5);
     } else {
-      // Table header
-      const cols3 = [L, L+145, L+215, L+265, L+335, L+385];
-      const hY3   = doc.y;
-      doc.rect(L, hY3, PAGE_W, 16).fill("#fee2e2");
-      ["Material", "Category", "Current", "Min", "Urgency", "Supplier"].forEach((h, i) => {
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(RED).text(h, cols3[i], hY3 + 4, { width: 85, lineBreak: false });
-      });
-      doc.y = hY3 + 18;
-      intel.reorder_alerts.forEach((a, idx) => {
-        if (doc.y > doc.page.height - doc.page.margins.bottom - 20) doc.addPage();
-        const rY = doc.y;
-        doc.rect(L, rY, PAGE_W, 14).fill(idx % 2 === 0 ? "#fff7f7" : "#ffffff");
-        const color = a.urgency === "CRITICAL" ? RED : a.urgency === "HIGH" ? AMBER : "#b45309";
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(GRAY_DARK).text(a.name, cols3[0], rY + 3, { width: 140, lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica").fillColor(GRAY_MID).text(a.category,     cols3[1], rY + 3, { width: 65,  lineBreak: false });
-        doc.text(`${a.current_qty} ${a.unit}`,  cols3[2], rY + 3, { width: 45,  lineBreak: false });
-        doc.text(`${a.min_stock} ${a.unit}`,    cols3[3], rY + 3, { width: 65,  lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(color).text(a.urgency,    cols3[4], rY + 3, { width: 50,  lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica").fillColor(GRAY_MID).text(a.supplier || "—", cols3[5], rY + 3, { width: 100, lineBreak: false });
-        doc.y = rY + 14;
+      const cols3 = [
+        { label: "Material",  key: "name",        w: 155 },
+        { label: "Category",  key: "category",    w: 85  },
+        { label: "Current",   key: "current_qty", w: 65,  align: "right" },
+        { label: "Min Stock", key: "min_stock",   w: 65,  align: "right" },
+        { label: "Urgency",   key: "urgency",     w: 68,  align: "center" },
+        { label: "Supplier",  key: "supplier",    w: 97  },
+      ];
+      drawTable(doc, cols3, intel.reorder_alerts, {
+        headerFill: C.RED,
+        cellValue(row, col) {
+          if (col.key === "current_qty") return `${row.current_qty} ${row.unit}`;
+          if (col.key === "min_stock")   return `${row.min_stock} ${row.unit}`;
+          if (col.key === "supplier")    return row.supplier || "—";
+          return String(row[col.key] ?? "—");
+        },
+        cellColor(row, col) {
+          if (col.key === "urgency") {
+            return row.urgency === "CRITICAL" ? C.RED
+                 : row.urgency === "HIGH"     ? C.AMBER
+                 : C.GRAY_900;
+          }
+          return null;
+        },
       });
     }
 
     // ── 4. Manufacture Readiness ──────────────────────────────
-    sectionTitle("4. Manufacture Readiness", "#2563eb");
+    sectionTitle(doc, "4. Manufacture Readiness", C.BRAND_MID);
     if (intel.manufacture_readiness.length === 0) {
-      doc.fontSize(8.5).font("Helvetica").fillColor(GRAY_MID).text("No BOM defined for any product.", L);
+      doc.fontSize(10).font("Helvetica").fillColor(C.GRAY_600)
+         .text("No BOM defined for any product.", L);
+      doc.moveDown(0.5);
     } else {
       intel.manufacture_readiness.forEach(p => {
-        if (doc.y > doc.page.height - doc.page.margins.bottom - 20) doc.addPage();
-        const pColor = p.feasible ? GREEN : RED;
-        doc.fontSize(9.5).font("Helvetica-Bold").fillColor(pColor)
-           .text(`${p.feasible ? "✓" : "✗"} ${p.product_name}`, L);
-        doc.fontSize(8).font("Helvetica").fillColor(GRAY_MID)
-           .text(`Current stock: ${p.current_stock} ${p.unit}  ·  Can produce: ${p.max_producible} unit(s)  ·  Action: ${p.action_suggested.replace(/_/g," ")}`, L + 12);
-        doc.moveDown(0.2);
+        if (doc.y > doc.page.height - doc.page.margins.bottom - 30) doc.addPage();
+        const pColor = p.feasible ? C.GREEN : C.RED;
+        doc.fontSize(12).font("Helvetica-Bold").fillColor(pColor)
+           .text(`${p.feasible ? "✓" : "✗"}  ${p.product_name}`, L);
+        doc.fontSize(10).font("Helvetica").fillColor(C.GRAY_600)
+           .text(
+             `Stock: ${p.current_stock} ${p.unit}   ·   Can produce: ${p.max_producible} unit(s)   ·   Action: ${p.action_suggested.replace(/_/g, " ")}`,
+             L + 16,
+           );
+        doc.moveDown(0.3);
         p.materials.forEach(m => {
           if (doc.y > doc.page.height - doc.page.margins.bottom - 20) doc.addPage();
-          doc.fontSize(7.5).font("Helvetica").fillColor(m.sufficient ? GREEN : RED)
-             .text(`    ${m.sufficient ? "✓" : "✗"}  ${m.name} — Need: ${m.required_per_unit} ${m.unit}  |  Have: ${m.available} ${m.unit}`, L + 12);
-          doc.moveDown(0.15);
+          doc.fontSize(9.5).font("Helvetica").fillColor(m.sufficient ? C.GREEN : C.RED)
+             .text(
+               `      ${m.sufficient ? "✓" : "✗"}  ${m.name} — Need: ${m.required_per_unit} ${m.unit}  |  Have: ${m.available} ${m.unit}`,
+               L + 16,
+             );
+          doc.moveDown(0.2);
         });
-        doc.moveDown(0.4);
+        doc.moveDown(0.5);
       });
     }
 
     // ── 5. Replenishment Plan ─────────────────────────────────
-    sectionTitle("5. Replenishment Plan", AMBER);
+    sectionTitle(doc, "5. Replenishment Plan", C.AMBER);
     if (intel.replenishment_plan.length === 0) {
-      doc.fontSize(8.5).font("Helvetica").fillColor(GREEN).text("✓ No replenishment required.", L);
+      doc.fontSize(10).font("Helvetica").fillColor(C.GREEN)
+         .text("✓ No replenishment required.", L);
+      doc.moveDown(0.5);
     } else {
-      const cols5 = [L, L+140, L+195, L+250, L+320];
-      const hY5   = doc.y;
-      doc.rect(L, hY5, PAGE_W, 16).fill("#fef3c7");
-      ["Material", "Urgency", "Order Qty", "Est. Cost (₹)", "Supplier"].forEach((h, i) => {
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(AMBER).text(h, cols5[i], hY5 + 4, { width: 100, lineBreak: false });
+      const cols5 = [
+        { label: "Material",        key: "name",           w: 155 },
+        { label: "Urgency",         key: "urgency",        w: 68,  align: "center" },
+        { label: "Order Qty",       key: "suggested_qty",  w: 75,  align: "right"  },
+        { label: "Est. Cost (₹)",   key: "estimated_cost", w: 95,  align: "right"  },
+        { label: "Supplier",        key: "supplier",       w: 102 },
+      ];
+      drawTable(doc, cols5, intel.replenishment_plan, {
+        headerFill: "#92400e",
+        cellValue(row, col) {
+          if (col.key === "suggested_qty")  return `${row.suggested_qty} ${row.unit}`;
+          if (col.key === "estimated_cost") return `₹${row.estimated_cost.toLocaleString("en-IN")}`;
+          if (col.key === "supplier")       return row.supplier || "—";
+          return String(row[col.key] ?? "—");
+        },
+        cellColor(row, col) {
+          if (col.key === "urgency") {
+            return row.urgency === "CRITICAL" ? C.RED
+                 : row.urgency === "HIGH"     ? C.AMBER
+                 : C.GRAY_900;
+          }
+          return null;
+        },
       });
-      doc.y = hY5 + 18;
-      intel.replenishment_plan.forEach((r, idx) => {
-        if (doc.y > doc.page.height - doc.page.margins.bottom - 20) doc.addPage();
-        const rY  = doc.y;
-        const clr = r.urgency === "CRITICAL" ? RED : r.urgency === "HIGH" ? AMBER : "#b45309";
-        doc.rect(L, rY, PAGE_W, 13).fill(idx % 2 === 0 ? "#fffbeb" : "#ffffff");
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(GRAY_DARK).text(r.name,      cols5[0], rY + 2.5, { width: 135, lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(clr).text(r.urgency,         cols5[1], rY + 2.5, { width: 50,  lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica").fillColor(GRAY_DARK).text(`${r.suggested_qty} ${r.unit}`, cols5[2], rY + 2.5, { width: 55, lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(BLUE).text(`₹${r.estimated_cost.toLocaleString("en-IN")}`, cols5[3], rY + 2.5, { width: 80, lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica").fillColor(GRAY_MID).text(r.supplier || "—", cols5[4], rY + 2.5, { width: 120, lineBreak: false });
-        doc.y = rY + 13;
-      });
-      // Total
-      doc.moveDown(0.4);
-      doc.fontSize(9).font("Helvetica-Bold").fillColor(BLUE)
-         .text(`Total Estimated Replenishment Cost: ₹${intel.replenishment_total_cost.toLocaleString("en-IN")}`, L, doc.y, { align: "right", width: PAGE_W });
+      doc.moveDown(0.3);
+      doc.fontSize(11).font("Helvetica-Bold").fillColor(C.BRAND_MID)
+         .text(
+           `Total Estimated Replenishment Cost: ₹${intel.replenishment_total_cost.toLocaleString("en-IN")}`,
+           L, doc.y, { align: "right", width: PW },
+         );
+      doc.moveDown(0.5);
     }
 
     // ── 6. Inventory Velocity ─────────────────────────────────
-    sectionTitle("6. Inventory Velocity (30-day Consumption)", "#7c3aed");
+    sectionTitle(doc, "6. Inventory Velocity — 30-Day Consumption", C.PURPLE);
     if (intel.velocity.length === 0) {
-      doc.fontSize(8.5).font("Helvetica").fillColor(GRAY_MID).text("No transaction data available yet.", L);
+      doc.fontSize(10).font("Helvetica").fillColor(C.GRAY_600)
+         .text("No transaction data available yet.", L);
+      doc.moveDown(0.5);
     } else {
-      const cols6 = [L, L+155, L+215, L+275, L+335];
-      const hY6   = doc.y;
-      doc.rect(L, hY6, PAGE_W, 16).fill("#ede9fe");
-      ["Material", "Consumed (30d)", "Daily Avg", "Days Left", "Risk"].forEach((h, i) => {
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor("#7c3aed").text(h, cols6[i], hY6 + 4, { width: 100, lineBreak: false });
-      });
-      doc.y = hY6 + 18;
-      intel.velocity.forEach((v, idx) => {
-        if (doc.y > doc.page.height - doc.page.margins.bottom - 20) doc.addPage();
-        const rY  = doc.y;
-        const rc  = v.risk === "HIGH" ? RED : v.risk === "MEDIUM" ? AMBER : v.risk === "LOW" ? BLUE : GREEN;
-        doc.rect(L, rY, PAGE_W, 13).fill(idx % 2 === 0 ? "#f5f3ff" : "#ffffff");
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(GRAY_DARK).text(v.name,       cols6[0], rY + 2.5, { width: 150, lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica").fillColor(GRAY_DARK).text(`${v.consumed_30d} ${v.unit}`, cols6[1], rY + 2.5, { width: 55, lineBreak: false });
-        doc.text(`${v.daily_avg}/day`,             cols6[2], rY + 2.5, { width: 55, lineBreak: false });
-        doc.text(v.days_remaining !== null ? `${v.days_remaining}d` : "N/A", cols6[3], rY + 2.5, { width: 55, lineBreak: false });
-        doc.fontSize(7.5).font("Helvetica-Bold").fillColor(rc).text(v.risk, cols6[4], rY + 2.5, { width: 60, lineBreak: false });
-        doc.y = rY + 13;
+      const cols6 = [
+        { label: "Material",       key: "name",          w: 170 },
+        { label: "Consumed (30d)", key: "consumed_30d",  w: 90,  align: "right" },
+        { label: "Daily Avg",      key: "daily_avg",     w: 75,  align: "right" },
+        { label: "Days Left",      key: "days_remaining",w: 65,  align: "right" },
+        { label: "Risk",           key: "risk",          w: 65,  align: "center" },
+      ];
+      drawTable(doc, cols6, intel.velocity, {
+        headerFill: C.PURPLE,
+        cellValue(row, col) {
+          if (col.key === "consumed_30d")   return `${row.consumed_30d} ${row.unit}`;
+          if (col.key === "daily_avg")      return `${row.daily_avg}/day`;
+          if (col.key === "days_remaining") return row.days_remaining !== null ? `${row.days_remaining}d` : "N/A";
+          return String(row[col.key] ?? "—");
+        },
+        cellColor(row, col) {
+          if (col.key === "risk") {
+            return row.risk === "HIGH"   ? C.RED
+                 : row.risk === "MEDIUM" ? C.AMBER
+                 : row.risk === "LOW"    ? C.BRAND_MID
+                 : C.GREEN;
+          }
+          return null;
+        },
       });
     }
 
-        // ── Footer on every page (bufferPages:true lets us switchToPage back) ──────
+    // ── Footers ───────────────────────────────────────────────
     doc.flushPages();
-    const range      = doc.bufferedPageRange();
-    const totalPages = range.count;
-    const FOOTER_BRAND   = "This report is generated by Civi AI  |  By Civitas Atlas Technologies Pvt. Ltd., Pune";
-    const FOOTER_DISCLAIMER = "AI-generated report — verify all data against actual inventory records before taking any Final Verdict or decision.";
-    for (let pg = range.start; pg < range.start + totalPages; pg++) {
-      doc.switchToPage(pg);
-      const PH    = doc.page.height;
-      const sepY  = PH - 72;   // separator 72pt from bottom
-      const txt1Y = sepY + 6;  // brand line 6pt below separator
-      const txt2Y = txt1Y + 12; // disclaimer 12pt below brand
-      // Thin separator rule
-      doc.rect(L, sepY, PAGE_W, 0.5).fill("#9ca3af");
-      // Brand line (left-aligned)
-      doc.fontSize(6.5).font("Helvetica-Bold").fillColor(GRAY_MID)
-         .text(FOOTER_BRAND, L, txt1Y, { width: PAGE_W - 65, lineBreak: false });
-      // Disclaimer line (left-aligned, lighter)
-      doc.fontSize(5.5).font("Helvetica").fillColor("#9ca3af")
-         .text(FOOTER_DISCLAIMER, L, txt2Y, { width: PAGE_W - 65, lineBreak: false });
-      // Page number (right-aligned, vertically centred between txt1 and txt2)
-      doc.fontSize(8).font("Helvetica-Bold").fillColor(GRAY_MID)
-         .text("Page " + (pg - range.start + 1) + " of " + totalPages,
-               L, txt1Y + 3, { width: PAGE_W, align: "right", lineBreak: false });
-    }
-
+    stampFooters(doc);
     doc.end();
   } catch (err) { next(err); }
 });

@@ -37,6 +37,7 @@ enum Role {
 // ── Raw Materials ─────────────────────────────────────────────
 model RawMaterial {
   id          Int      @id @default(autoincrement())
+  customId    String?  @unique @map("custom_id")   // human-readable ID e.g. RM-ELEC-001
   name        String   @unique          // unique so seed can upsert by name
   category    String
   description String?
@@ -59,6 +60,7 @@ model RawMaterial {
 // ── Finished Products ─────────────────────────────────────────
 model FinishedProduct {
   id        Int                   @id @default(autoincrement())
+  customId  String?               @unique @map("custom_id")  // human-readable ID e.g. FP-BATT-001
   name      String                @unique       // unique so seed can upsert by name
   qty       Float                 @default(0)
   unit      String                @default("Box")

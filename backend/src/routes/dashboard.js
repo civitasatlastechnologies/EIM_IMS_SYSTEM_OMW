@@ -102,7 +102,7 @@ router.get("/stats", requireAuth, async (req, res, next) => {
       .sort((a, b) => (b.quantity * b.price) - (a.quantity * a.price))
       .slice(0, 5)
       .map(i => ({
-        id: i.id, name: i.name, quantity: i.quantity,
+        id: i.id, customId: i.customId ?? null, name: i.name, quantity: i.quantity,
         price: i.price, total_value: i.quantity * i.price, unit: i.unit,
       }));
 
@@ -110,7 +110,7 @@ router.get("/stats", requireAuth, async (req, res, next) => {
       .sort((a, b) => (b.qty * b.price) - (a.qty * a.price))
       .slice(0, 5)
       .map(p => ({
-        id: p.id, name: p.name, qty: p.qty,
+        id: p.id, customId: p.customId ?? null, name: p.name, qty: p.qty,
         price: p.price, total_value: p.qty * p.price, unit: p.unit,
       }));
 
@@ -144,11 +144,11 @@ router.get("/stats", requireAuth, async (req, res, next) => {
       },
       low_stock_alerts: [
         ...lowRM.map(i => ({
-          id: i.id, name: i.name, quantity: i.quantity,
+          id: i.id, customId: i.customId ?? null, name: i.name, quantity: i.quantity,
           unit: i.unit, min_stock: i.minStock, module: "raw_material",
         })),
         ...[...fpLow, ...fpOut].map(p => ({
-          id: p.id, name: p.name, quantity: p.qty,
+          id: p.id, customId: p.customId ?? null, name: p.name, quantity: p.qty,
           unit: p.unit, min_stock: p.minStock, module: "finished_product",
         })),
       ],

@@ -3,6 +3,7 @@
 
 const express = require("express");
 const { requireAuth } = require("../middleware/auth");
+const { nextFinishedProductId, validateCustomId } = require("../utils/generateCustomId");
 
 const router = express.Router();
 
@@ -102,79 +103,69 @@ router.get("/export/pdf", requireAuth, async (req, res, next) => {
     let PDFDocument;
     try { PDFDocument = require("pdfkit"); }
     catch { return res.status(501).json({ error: "Run `npm install pdfkit` in the backend folder." }); }
-    const products  = await req.prisma.finishedProduct.findMany({ orderBy: { name: "asc" } });
-    const _fpDate   = new Date().toISOString().slice(0, 10);
+
+    const { C, fmtTs: fmt, drawCoverBanner, drawTable, stampFooters } =
+      require("../utils/pdfStyles");
+
+    const products = await req.prisma.finishedProduct.findMany({ orderBy: { name: "asc" } });
+    const dateStr  = new Date().toISOString().slice(0, 10);
+
     res.setHeader("Content-Type",        "application/pdf");
-    res.setHeader("Content-Disposition", `attachment; filename="EIM-Finished-Products-${_fpDate}.pdf"`);
-    const doc = new PDFDocument({ size: "A4", layout: "landscape", bufferPages: true, margins: { top: 40, bottom: 72, left: 40, right: 40 } });
+    res.setHeader("Content-Disposition", `attachment; filename="EIM-Finished-Products-${dateStr}.pdf"`);
+
+    const doc = new PDFDocument({
+      size: "A3", layout: "landscape", bufferPages: true,
+      margins: { top: 50, bottom: 60, left: 50, right: 50 },
+    });
     doc.pipe(res);
+
+    // ── Cover banner ──────────────────────────────────────────
+    drawCoverBanner(
+      doc,
+      "EIM — Finished Products Register",
+      `Generated: ${fmt(new Date())}   ·   By: ${req.user.username}   ·   Total Records: ${products.length}`,
+      C.BRAND_DARK,
+    );
+
+    // ── Columns ─────────────────────────────────────────────
+    // A3 landscape usable width ≈ 1090pt — columns total 1088pt
     const cols = [
-      { label: "ID",          key: "id",        w: 30  },
-      { label: "Name",        key: "name",      w: 110 },
-      { label: "Qty",         key: "qty",       w: 38  },
-      { label: "Unit",        key: "unit",      w: 45  },
-      { label: "Category",    key: "category",  w: 90  },
-      { label: "Location",    key: "location",  w: 80  },
-      { label: "Supplier",    key: "supplier",  w: 80  },
-      { label: "Min Stock",   key: "minStock",  w: 50  },
-      { label: "Price (\u20b9)", key: "price",  w: 60  },
-      { label: "Status",      key: "status",    w: 50  },
-      { label: "Created At",  key: "createdAt", w: 105 },
-      { label: "Updated At",  key: "updatedAt", w: 105 },
+      { label: "ID",          key: "id",        w: 38,  align: "center" },
+      { label: "Name",        key: "name",      w: 170 },
+      { label: "Qty",         key: "qty",       w: 55,  align: "right"  },
+      { label: "Unit",        key: "unit",      w: 55,  align: "center" },
+      { label: "Category",    key: "category",  w: 110 },
+      { label: "Location",    key: "location",  w: 110 },
+      { label: "Supplier",    key: "supplier",  w: 110 },
+      { label: "Min Stock",   key: "minStock",  w: 65,  align: "right"  },
+      { label: "Price (₹)",   key: "price",     w: 85,  align: "right"  },
+      { label: "Status",      key: "status",    w: 65,  align: "center" },
+      { label: "Created At",  key: "createdAt", w: 107 },
+      { label: "Updated At",  key: "updatedAt", w: 108 },
     ];
-    const ROW_H  = 18;
-    const startX = doc.page.margins.left;
-    const totalW = cols.reduce((s, c) => s + c.w, 0);
-    doc.fontSize(16).font("Helvetica-Bold")
-       .text("EIM \u2014 Finished Products Register", { align: "center" });
-    doc.fontSize(9).font("Helvetica").fillColor("#666")
-       .text(`Generated: ${fmtTs(new Date())}  |  By: ${req.user.username}`, { align: "center" });
-    doc.moveDown(1.2);
-    // header row
-    let x = startX;
-    doc.rect(startX, doc.y, totalW, ROW_H).fill("#059669");
-    doc.fontSize(6.5).font("Helvetica-Bold");
-    cols.forEach(col => {
-      doc.fillColor("#fff").text(col.label, x + 4, doc.y - ROW_H + 4, { width: col.w - 8, lineBreak: false });
-      x += col.w;
+
+    drawTable(doc, cols, products, {
+      headerFill: "#065f46",
+      cellValue(row, col) {
+        if (col.key === "id")       return row.customId ?? String(row.id);
+        if (col.key === "createdAt" || col.key === "updatedAt") return fmt(row[col.key]);
+        if (col.key === "minStock") return String(row.minStock ?? 0);
+        if (col.key === "price")    return `₹${Number(row.price ?? 0).toLocaleString("en-IN")}`;
+        return String(row[col.key] ?? "—");
+      },
+      cellColor(row, col) {
+        if (col.key === "status") {
+          return row.status === "ACTIVE" ? C.GREEN : C.AMBER;
+        }
+        if (col.key === "qty") {
+          return row.qty <= row.minStock ? C.RED : C.GRAY_900;
+        }
+        return null;
+      },
     });
-    doc.moveDown(0.2);
-    // data rows
-    doc.font("Helvetica").fontSize(6);
-    products.forEach((p, idx) => {
-      if (doc.y > doc.page.height - doc.page.margins.bottom - ROW_H) doc.addPage();
-      const rowY  = doc.y;
-      const shade = idx % 2 === 0 ? "#ecfdf5" : "#ffffff";
-      doc.rect(startX, rowY, totalW, ROW_H).fill(shade);
-      x = startX;
-      cols.forEach(col => {
-        let val = col.key === "minStock" ? (p.minStock ?? 0) : (p[col.key] ?? "\u2014");
-        if (col.key === "createdAt" || col.key === "updatedAt") val = fmtTs(val);
-        doc.fillColor("#111").text(String(val), x + 4, rowY + 5, { width: col.w - 8, lineBreak: false });
-        x += col.w;
-      });
-      doc.y = rowY + ROW_H;
-    });
-    // ── Footer on every page (bufferPages:true) ─────────────────────────────
+
     doc.flushPages();
-    const _range = doc.bufferedPageRange();
-    const _tp    = _range.count;
-    const _b1    = "This report is generated by Civi AI  |  By Civitas Atlas Technologies Pvt. Ltd., Pune";
-    const _b2    = "DISCLAIMER: Verify all data against actual records before taking any final decision.";
-    for (let _i = _range.start; _i < _range.start + _tp; _i++) {
-      doc.switchToPage(_i);
-      const _PH = doc.page.height;
-      const _L  = doc.page.margins.left;
-      const _PW = doc.page.width - _L - doc.page.margins.right;
-      const _sY = _PH - 58;
-      doc.rect(_L, _sY, _PW, 0.5).fill("#9ca3af");
-      doc.fontSize(6).font("Helvetica-Bold").fillColor("#6b7280")
-         .text(_b1, _L, _sY + 5, { width: _PW - 65, lineBreak: false });
-      doc.fontSize(5.5).font("Helvetica").fillColor("#9ca3af")
-         .text(_b2, _L, _sY + 15, { width: _PW - 65, lineBreak: false });
-      doc.fontSize(7.5).font("Helvetica-Bold").fillColor("#6b7280")
-         .text("Page " + (_i - _range.start + 1) + " of " + _tp, _L, _sY + 8, { align: "right", width: _PW, lineBreak: false });
-    }
+    stampFooters(doc);
     doc.end();
   } catch (err) { next(err); }
 });
@@ -192,12 +183,22 @@ router.get("/:id", requireAuth, async (req, res, next) => {
 router.post("/", requireAuth, async (req, res, next) => {
   try {
     const { name, qty, unit, category, location, supplier, minStock, price, status } = req.body;
+    const cat = category || "Finished Products";
+    // Auto-generate customId, or accept ADMIN-supplied one
+    let customId = req.body.customId ? String(req.body.customId).trim() : null;
+    if (customId) {
+      const err = validateCustomId(customId);
+      if (err) return res.status(400).json({ error: err });
+    } else {
+      customId = await nextFinishedProductId(req.prisma, cat);
+    }
     const product = await req.prisma.finishedProduct.create({
       data: {
+        customId,
         name,
         qty:      Number(qty ?? 0),
         unit:     unit     || "Box",
-        category: category || "Finished Products",
+        category: cat,
         location: location || null,
         supplier: supplier || null,
         minStock: Number(minStock ?? 0),
@@ -224,6 +225,14 @@ router.put("/:id", requireAuth, async (req, res, next) => {
     if (req.body.minStock !== undefined) data.minStock = Number(req.body.minStock);
     if (req.body.price    !== undefined) data.price    = Number(req.body.price);
     if (req.body.status   !== undefined) data.status   = req.body.status.toUpperCase();
+    // ADMIN-only: customId edit
+    if (req.body.customId !== undefined) {
+      if (req.user.role !== "ADMIN") return res.status(403).json({ error: "Only admins can change the Custom ID." });
+      const val = String(req.body.customId).trim();
+      const err = validateCustomId(val);
+      if (err) return res.status(400).json({ error: err });
+      data.customId = val;
+    }
     // ADMIN can override updatedAt
     if (req.body.updatedAt && req.user.role === "ADMIN") {
       const d = new Date(req.body.updatedAt);

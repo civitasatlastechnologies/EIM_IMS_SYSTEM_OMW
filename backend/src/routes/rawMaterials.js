@@ -3,6 +3,7 @@
 
 const express = require("express");
 const { requireAuth } = require("../middleware/auth");
+const { nextRawMaterialId, validateCustomId } = require("../utils/generateCustomId");
 
 const router = express.Router();
 
@@ -29,82 +30,60 @@ function fmtTs(d) {
 }
 
 function buildPdf(PDFDocument, items, generatedBy, res) {
-  const doc    = new PDFDocument({ size: "A4", layout: "landscape", bufferPages: true, margins: { top: 40, bottom: 72, left: 40, right: 40 } });
-  // ── STEP 1: pipe to response immediately ─────────────────────
+  const { C, fmtTs: fmt, drawCoverBanner, drawTable, stampFooters } =
+    require("../utils/pdfStyles");
+
+  const doc = new PDFDocument({
+    size: "A3", layout: "landscape", bufferPages: true,
+    margins: { top: 50, bottom: 60, left: 50, right: 50 },
+  });
   doc.pipe(res);
-  const cols   = [
-    { label: "ID",          key: "id",          w: 25  },
-    { label: "Name",        key: "name",         w: 90  },
-    { label: "Category",    key: "category",     w: 70  },
-    { label: "Qty",         key: "quantity",     w: 35  },
-    { label: "Unit",        key: "unit",         w: 30  },
-    { label: "Supplier",    key: "supplier",     w: 75  },
-    { label: "Location",    key: "location",     w: 65  },
-    { label: "Min",         key: "minStock",     w: 28  },
-    { label: "Price ₹",     key: "price",        w: 50  },
-    { label: "Status",      key: "status",       w: 45  },
-    { label: "Last Updated",key: "lastUpdated",  w: 105 },
-    { label: "Created At",  key: "createdAt",    w: 105 },
+
+  drawCoverBanner(
+    doc,
+    "EIM — Raw Materials Register",
+    `Generated: ${fmt(new Date())}   ·   By: ${generatedBy}   ·   Total Records: ${items.length}`,
+    C.BRAND_DARK,
+  );
+
+  // A3 landscape usable width ≈ 1090pt — columns total 1088pt
+  const cols = [
+    { label: "ID",           key: "id",          w: 38,  align: "center" },
+    { label: "Name",         key: "name",         w: 160 },
+    { label: "Category",     key: "category",     w: 100 },
+    { label: "Qty",          key: "quantity",     w: 55,  align: "right"  },
+    { label: "Unit",         key: "unit",         w: 48,  align: "center" },
+    { label: "Supplier",     key: "supplier",     w: 120 },
+    { label: "Location",     key: "location",     w: 100 },
+    { label: "Min Stock",    key: "minStock",     w: 65,  align: "right"  },
+    { label: "Price (₹)",    key: "price",        w: 80,  align: "right"  },
+    { label: "Status",       key: "status",       w: 65,  align: "center" },
+    { label: "Last Updated", key: "lastUpdated",  w: 123 },
+    { label: "Created At",   key: "createdAt",    w: 124 },
   ];
-  const ROW_H  = 18;
-  const startX = doc.page.margins.left;
-  const totalW = cols.reduce((s, c) => s + c.w, 0);
 
-  doc.fontSize(16).font("Helvetica-Bold")
-     .text("EIM \u2014 Raw Materials Register", { align: "center" });
-  doc.fontSize(9).font("Helvetica").fillColor("#666")
-     .text(`Generated: ${fmtTs(new Date())}  |  By: ${generatedBy}`, { align: "center" });
-  doc.moveDown(1.2);
-
-  // Header row
-  let x = startX;
-  doc.rect(startX, doc.y, totalW, ROW_H).fill("#4c1d95");
-  doc.fontSize(6.5).font("Helvetica-Bold");
-  cols.forEach(col => {
-    doc.fillColor("#fff").text(col.label, x + 3, doc.y - ROW_H + 5, { width: col.w - 6, lineBreak: false });
-    x += col.w;
-  });
-  doc.moveDown(0.2);
-
-  doc.font("Helvetica").fontSize(6);
-  items.forEach((item, idx) => {
-    if (doc.y > doc.page.height - doc.page.margins.bottom - ROW_H) doc.addPage();
-    const rowY  = doc.y;
-    const shade = idx % 2 === 0 ? "#eff6ff" : "#ffffff";
-    doc.rect(startX, rowY, totalW, ROW_H).fill(shade);
-    x = startX;
-    cols.forEach(col => {
-      let val = item[col.key] ?? "—";
-      if (col.key === "price")        val = `${Number(val).toLocaleString()}`;
-      if (col.key === "status")       val = String(val).toUpperCase();
-      if (col.key === "lastUpdated" || col.key === "createdAt") val = fmtTs(val);
-      doc.fillColor("#111").text(String(val), x + 3, rowY + 5, { width: col.w - 6, lineBreak: false });
-      x += col.w;
-    });
-    doc.y = rowY + ROW_H;
+  drawTable(doc, cols, items, {
+    headerFill: C.BRAND_DARK,
+    cellValue(row, col) {
+      if (col.key === "id")           return row.customId ?? String(row.id);
+      if (col.key === "price")        return `₹${Number(row.price ?? 0).toLocaleString("en-IN")}`;
+      if (col.key === "status")       return String(row.status ?? "—").toUpperCase();
+      if (col.key === "lastUpdated" || col.key === "createdAt") return fmt(row[col.key]);
+      return String(row[col.key] ?? "—");
+    },
+    cellColor(row, col) {
+      if (col.key === "status") {
+        return row.status === "active" ? C.GREEN : row.status === "low" ? C.AMBER : C.RED;
+      }
+      if (col.key === "quantity") {
+        return row.quantity <= row.minStock ? C.RED : C.GRAY_900;
+      }
+      return null;
+    },
   });
 
-  // ── STEP 4: flush, paint footer on every page, end ──────────
   doc.flushPages();
-  const _range = doc.bufferedPageRange();
-  const _tp    = _range.count;
-  const _b1    = "This report is generated by Civi AI  |  By Civitas Atlas Technologies Pvt. Ltd., Pune";
-  const _b2    = "DISCLAIMER: Verify all data against actual records before taking any final decision.";
-  for (let _i = _range.start; _i < _range.start + _tp; _i++) {
-    doc.switchToPage(_i);
-    const _PH = doc.page.height;
-    const _L  = doc.page.margins.left;
-    const _PW = doc.page.width - _L - doc.page.margins.right;
-    const _sY = _PH - 58;
-    doc.rect(_L, _sY, _PW, 0.5).fill("#9ca3af");
-    doc.fontSize(6).font("Helvetica-Bold").fillColor("#6b7280")
-       .text(_b1, _L, _sY + 5, { width: _PW - 65, lineBreak: false });
-    doc.fontSize(5.5).font("Helvetica").fillColor("#9ca3af")
-       .text(_b2, _L, _sY + 15, { width: _PW - 65, lineBreak: false });
-    doc.fontSize(7.5).font("Helvetica-Bold").fillColor("#6b7280")
-       .text("Page " + (_i - _range.start + 1) + " of " + _tp, _L, _sY + 8, { align: "right", width: _PW, lineBreak: false });
-  }
-  // ── STEP 5: end the stream ───────────────────────────────────
+  stampFooters(doc);
   doc.end();
 }
 
@@ -194,8 +173,16 @@ router.get("/:id", requireAuth, async (req, res, next) => {
 router.post("/", requireAuth, async (req, res, next) => {
   try {
     const { name, category, description, quantity, unit, supplier, location, minStock, price } = req.body;
+    // Auto-generate customId based on category, unless caller (ADMIN) provides one
+    let customId = req.body.customId ? String(req.body.customId).trim() : null;
+    if (customId) {
+      const err = validateCustomId(customId);
+      if (err) return res.status(400).json({ error: err });
+    } else {
+      customId = await nextRawMaterialId(req.prisma, category || "General");
+    }
     const item = await req.prisma.rawMaterial.create({
-      data: { name, category, description, quantity: Number(quantity), unit, supplier, location, minStock: Number(minStock), price: Number(price) },
+      data: { customId, name, category, description, quantity: Number(quantity), unit, supplier, location, minStock: Number(minStock), price: Number(price) },
     });
     await logActivity(req.prisma, req.user.username, "raw_material", item.name, "created");
     res.status(201).json({ ...item, status: deriveStatus(item) });
@@ -211,6 +198,14 @@ router.put("/:id", requireAuth, async (req, res, next) => {
     for (const f of fields) {
       if (req.body[f] !== undefined)
         data[f] = ["quantity","minStock","price"].includes(f) ? Number(req.body[f]) : req.body[f];
+    }
+    // ADMIN-only: customId edit
+    if (req.body.customId !== undefined) {
+      if (req.user.role !== "ADMIN") return res.status(403).json({ error: "Only admins can change the Custom ID." });
+      const val = String(req.body.customId).trim();
+      const err = validateCustomId(val);
+      if (err) return res.status(400).json({ error: err });
+      data.customId = val;
     }
     // ADMIN can override lastUpdated — otherwise default to now
     if (req.body.lastUpdated && req.user.role === "ADMIN") {

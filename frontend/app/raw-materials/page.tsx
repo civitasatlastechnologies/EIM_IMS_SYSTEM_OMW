@@ -78,7 +78,7 @@ async function downloadImportTemplate() {
 }
 
 const EMPTY: Omit<RawMaterial, "id" | "status" | "lastUpdated" | "createdAt" | "updatedAt"> = {
-  name: "", category: "Electronics", description: "", quantity: 0,
+  customId: null, name: "", category: "Electronics", description: "", quantity: 0,
   unit: "pcs", supplier: "", location: "", minStock: 0, price: 0,
 };
 
@@ -253,7 +253,7 @@ export default function RawMaterialsPage() {
   function exportCsv() {
     import("papaparse").then(({ default: Papa }) => {
       const rows = filtered.map(i => ({
-        ID: i.id, Name: i.name, Category: i.category, Qty: i.quantity,
+        ID: i.customId ?? i.id, Name: i.name, Category: i.category, Qty: i.quantity,
         Unit: i.unit, Supplier: i.supplier ?? "", Location: i.location ?? "",
         "Min Stock": i.minStock, "Price (₹)": i.price,
         "Stock Value (₹)": i.quantity * i.price, Status: i.status,
@@ -401,7 +401,7 @@ export default function RawMaterialsPage() {
             </button>
             <button onClick={exportCsv} className="btn btn-sm bg-sky-600 text-white hover:bg-sky-700 gap-1"><FileText size={12}/>CSV</button>
             <button onClick={() => xlsxExport(filtered.map(i => ({
-              ID: i.id, Name: i.name, Category: i.category, Qty: i.quantity, Unit: i.unit,
+              ID: i.customId ?? i.id, Name: i.name, Category: i.category, Qty: i.quantity, Unit: i.unit,
               Supplier: i.supplier ?? "", Location: i.location ?? "", "Min Stock": i.minStock,
               "Price (₹)": i.price, "Stock Value (₹)": i.quantity * i.price, Status: i.status,
               "Last Updated": fmtTs(i.lastUpdated),
@@ -442,6 +442,11 @@ export default function RawMaterialsPage() {
               <div key={item.id} className="card p-5 hover:shadow-md transition-all group">
                 <div className="flex justify-between items-start mb-3">
                   <div className="min-w-0 flex-1 pr-2">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 tracking-wide border border-blue-100 dark:border-blue-800">
+                        {item.customId ?? `#${item.id}`}
+                      </span>
+                    </div>
                     <h3 className="font-bold text-gray-800 dark:text-white truncate">{item.name}</h3>
                     <span className="text-xs text-gray-500 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full mt-1 inline-block">{item.category}</span>
                   </div>
@@ -504,6 +509,7 @@ export default function RawMaterialsPage() {
               <table className="data-table">
                 <thead>
                   <tr>
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide whitespace-nowrap">ID</th>
                     <TH col="name"     label="Name"      />
                     <TH col="category" label="Category"  />
                     <TH col="quantity" label="Qty"        />
@@ -522,6 +528,11 @@ export default function RawMaterialsPage() {
                 <tbody>
                   {filtered.map(item => (
                     <tr key={item.id}>
+                      <td>
+                        <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 whitespace-nowrap">
+                          {item.customId ?? `#${item.id}`}
+                        </span>
+                      </td>
                       <td className="font-semibold text-gray-800 dark:text-white">{item.name}</td>
                       <td><span className="text-xs bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full">{item.category}</span></td>
                       <td className="font-semibold text-blue-600 dark:text-blue-400">{item.quantity}</td>
@@ -569,6 +580,29 @@ export default function RawMaterialsPage() {
               <div className="md:col-span-2">
                 <Field label="Name *">
                   <input value={modal.name ?? ""} onChange={e => setModal({ ...modal, name: e.target.value })} required className="form-input" placeholder="e.g. PLC Controller"/>
+                </Field>
+              </div>
+              {/* Custom ID — auto-generated on create; ADMIN-editable on edit */}
+              <div className="md:col-span-2">
+                <Field label={`Custom ID ${isAdmin ? "(editable)" : "(read-only)"}`}>
+                  {isAdmin ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={(modal as Partial<RawMaterial>).customId ?? ""}
+                        onChange={e => setModal({ ...modal, customId: e.target.value })}
+                        className="form-input font-mono"
+                        placeholder={isNew ? "Auto-generated from category…" : "e.g. RM-ELEC-0001"}
+                        maxLength={60}
+                      />
+                      {isNew && (
+                        <span className="text-xs text-gray-400 whitespace-nowrap">Leave blank to auto-generate</span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-sm font-bold font-mono px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-800">
+                      {(modal as Partial<RawMaterial>).customId ?? (isNew ? "Will be auto-generated" : "—")}
+                    </p>
+                  )}
                 </Field>
               </div>
               <Field label="Category *">

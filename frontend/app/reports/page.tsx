@@ -57,7 +57,7 @@ async function exportXlsx(
 
 function rawRow(i: RawMaterial) {
   return {
-    ID:         i.id,
+    ID:         i.customId ?? i.id,
     Name:       i.name,
     Category:   i.category,
     Quantity:   i.quantity,
@@ -75,7 +75,7 @@ function rawRow(i: RawMaterial) {
 
 function productRow(p: FinishedProduct) {
   return {
-    ID:       p.id,
+    ID:       p.customId ?? p.id,
     Name:     p.name,
     Quantity: p.qty,
     Unit:     p.unit,
@@ -320,7 +320,11 @@ export default function ReportsPage() {
                     ? <EmptyRow cols={10} />
                     : visibleRaw.map(i => (
                       <tr key={i.id} className="border-t dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/40">
-                        <td className="px-3 py-2 text-gray-500">{i.id}</td>
+                        <td className="px-3 py-2">
+                          <span className="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 whitespace-nowrap">
+                            {i.customId ?? `#${i.id}`}
+                          </span>
+                        </td>
                         <td className="px-3 py-2 font-medium text-gray-800 dark:text-white">{i.name}</td>
                         <td className="px-3 py-2">{i.category}</td>
                         <td className="px-3 py-2">{i.quantity}</td>
@@ -366,7 +370,11 @@ export default function ReportsPage() {
                     ? <EmptyRow cols={6} />
                     : visibleProducts.map(p => (
                       <tr key={p.id} className="border-t dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/40">
-                        <td className="px-3 py-2 text-gray-500">{p.id}</td>
+                        <td className="px-3 py-2">
+                          <span className="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800 whitespace-nowrap">
+                            {p.customId ?? `#${p.id}`}
+                          </span>
+                        </td>
                         <td className="px-3 py-2 font-medium text-gray-800 dark:text-white">{p.name}</td>
                         <td className="px-3 py-2">{p.qty}</td>
                         <td className="px-3 py-2">{p.unit}</td>

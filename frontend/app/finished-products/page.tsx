@@ -99,7 +99,7 @@ function StockBar({ qty, minStock, maxQty }: { qty: number; minStock: number; ma
   );
 }
 const EMPTY: Omit<FinishedProduct, "id" | "stockStatus" | "createdAt" | "updatedAt"> = {
-  name: "", qty: 0, unit: "Box", category: "Finished Products",
+  customId: null, name: "", qty: 0, unit: "Box", category: "Finished Products",
   location: null, supplier: null, minStock: 0, price: 0, status: "ACTIVE",
 };
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -346,7 +346,7 @@ export default function FinishedProductsPage() {
 
   // ── rows for export ─────────────────────────────────────────
   const rows = () => filtered.map(p => ({
-    ID: p.id, Name: p.name, Qty: p.qty, Unit: p.unit,
+    ID: p.customId ?? p.id, Name: p.name, Qty: p.qty, Unit: p.unit,
     Category: p.category, Location: p.location ?? "",
     Supplier: p.supplier ?? "", "Min Stock": p.minStock,
     "Price (₹)": p.price, "Stock Value (₹)": p.qty * p.price,
@@ -516,8 +516,13 @@ export default function FinishedProductsPage() {
               <div key={p.id} className="card p-5 hover:shadow-md transition-all group">
                 <div className="flex justify-between items-start mb-3">
                   <div className="min-w-0 flex-1 pr-2">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 tracking-wide border border-emerald-100 dark:border-emerald-800">
+                        {p.customId ?? `FP-${p.id}`}
+                      </span>
+                    </div>
                     <h3 className="font-bold text-gray-800 dark:text-white truncate">{p.name}</h3>
-                    <span className="text-xs text-gray-400 mt-0.5">FP-{p.id} · {p.category}</span>
+                    <span className="text-xs text-gray-400 mt-0.5">{p.category}</span>
                   </div>
                   <StockBadge s={p.stockStatus} />
                 </div>
@@ -588,7 +593,7 @@ export default function FinishedProductsPage() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <TH col="id"          label="ID"        />
+                    <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide whitespace-nowrap">ID</th>
                     <TH col="name"        label="Name"      />
                     <TH col="qty"         label="Qty"       />
                     <TH col="unit"        label="Unit"      />
@@ -606,7 +611,11 @@ export default function FinishedProductsPage() {
                 <tbody>
                   {filtered.map(p => (
                     <tr key={p.id}>
-                      <td className="text-gray-400">{p.id}</td>
+                      <td>
+                        <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800 whitespace-nowrap">
+                          {p.customId ?? `FP-${p.id}`}
+                        </span>
+                      </td>
                       <td className="font-semibold text-gray-800 dark:text-white">{p.name}</td>
                       <td className={`font-bold ${p.stockStatus==="out" ? "text-red-600" : p.stockStatus==="low" ? "text-amber-600" : "text-blue-600 dark:text-blue-400"}`}>{p.qty}</td>
                       <td>{p.unit}</td>
@@ -662,6 +671,25 @@ export default function FinishedProductsPage() {
                   <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Product Details</p>
                   <Field label="Name *">
                     <input value={modal.name ?? ""} onChange={e => setModal({ ...modal, name: e.target.value })} required className="form-input" placeholder="e.g. Iotzee" />
+                  </Field>
+                  {/* Custom ID — auto-generated on create; ADMIN-editable on edit */}
+                  <Field label={`Custom ID ${isAdmin ? "(admin editable)" : "(read-only)"}`}>
+                    {isAdmin ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          value={(modal as Partial<FinishedProduct>).customId ?? ""}
+                          onChange={e => setModal({ ...modal, customId: e.target.value } as Partial<FinishedProduct>)}
+                          className="form-input font-mono"
+                          placeholder={isNew ? "Auto-generated from category…" : "e.g. FP-BATT-0001"}
+                          maxLength={60}
+                        />
+                        {isNew && <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">Leave blank to auto-generate</span>}
+                      </div>
+                    ) : (
+                      <p className="text-sm font-bold font-mono px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 border border-emerald-100 dark:border-emerald-800">
+                        {(modal as Partial<FinishedProduct>).customId ?? (isNew ? "Will be auto-generated" : "—")}
+                      </p>
+                    )}
                   </Field>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Quantity *">
